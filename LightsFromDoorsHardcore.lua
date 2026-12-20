@@ -1,16 +1,133 @@
 -- Lights
 local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 
-local GLOW_COLOR = Color3.fromRGB(255, 224, 185)
-local WARM_LIGHT_COLOR = Color3.fromRGB(255, 200, 140)
-local TOP_HALO_COLOR = Color3.fromRGB(255, 165, 105)
+local GLOW_COLOR = Color3.fromRGB(255, 226, 185)
+local WARM_LIGHT_COLOR = Color3.fromRGB(255, 210, 160)
+local TOP_HALO_COLOR = Color3.fromRGB(255, 195, 140)
+local BEAM_COLOR = Color3.fromRGB(255, 226, 185)
 
 local function isSmallFixture(model)
 	if not model:IsA("Model") then return false end
 	local name = model.Name:lower()
 	if name:find("chandelier") then return false end
-	return name:find("light") or name:find("lamp") or name:find("sconce") or name:find("fixture")
+	return name:find("lightstand") or name:find("light") or name:find("lamp") or name:find("sconce") or name:find("fixture")
+end
+
+local function getFloorDropDistance(part, fixture)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignoreList = {fixture}
+	local localPlayer = Players.LocalPlayer
+	if localPlayer and localPlayer.Character then
+		table.insert(ignoreList, localPlayer.Character)
+	end
+	params.FilterDescendantsInstances = ignoreList
+
+	local offsets = {
+		part.CFrame.LookVector * 0.6,
+		-part.CFrame.LookVector * 0.6,
+		part.CFrame.RightVector * 0.6,
+		-part.CFrame.RightVector * 0.6,
+		Vector3.new(0, 0, 0)
+	}
+
+	for _, offset in ipairs(offsets) do
+		local result = Workspace:Raycast(part.Position + offset, Vector3.new(0, -16, 0), params)
+		if result and result.Distance > 2.2 then
+			return math.clamp(result.Distance + 0.25, 3.5, 11)
+		end
+	end
+
+	return 6.8
+end
+
+local function makeBeamLayer(parent, att0, att1, width, topAlpha, midAlpha)
+	local beam = Instance.new("Beam")
+	beam.Name = "LightShaft"
+	beam.Attachment0 = att0
+	beam.Attachment1 = att1
+	beam.Color = ColorSequence.new(BEAM_COLOR)
+	beam.LightEmission = 1
+	beam.LightInfluence = 0
+	beam.FaceCamera = true
+	beam.Width0 = width
+	beam.Width1 = width
+	beam.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, topAlpha),
+		NumberSequenceKeypoint.new(0.65, midAlpha),
+		NumberSequenceKeypoint.new(1, 0.985)
+	})
+	beam.Parent = parent
+end
+
+local function createLightShaft(part, fixture)
+	local dropLength = getFloorDropDistance(part, fixture)
+
+	local att0 = Instance.new("Attachment")
+	att0.Name = "BeamTop"
+	att0.Parent = part
+	att0.WorldPosition = part.Position + Vector3.new(0, -0.05, 0)
+
+	local att1 = Instance.new("Attachment")
+	att1.Name = "BeamBottom"
+	att1.Parent = part
+	att1.WorldPosition = part.Position + Vector3.new(0, -dropLength, 0)
+
+	if (att1.Position - att0.Position).Magnitude < 0.5 then
+		att0.Position = Vector3.new(0, -0.05, 0)
+		att1.Position = Vector3.new(0, -dropLength, 0)
+	end
+
+	-- 12 сверхтонких слоёв: чуть шире по центру и краям с плавным размытием боков
+	local layers = 12
+	local minWidth = 1.55
+	local maxWidth = 3.35
+
+	for i = 0, layers - 1 do
+		local t = i / (layers - 1)
+		local width = minWidth + (maxWidth - minWidth) * t
+		local topAlpha = 0.87 + (0.122 * (t ^ 0.85))
+		local midAlpha = 0.92 + (0.075 * (t ^ 0.85))
+		makeBeamLayer(part, att0, att1, width, topAlpha, midAlpha)
+	end
+
+	local dustHeight = math.max(2.0, dropLength - 0.3)
+	local dustHolder = Instance.new("Part")
+	dustHolder.Name = "DustZone"
+	dustHolder.Size = Vector3.new(2.75, dustHeight, 1.0)
+	dustHolder.CFrame = CFrame.new(part.Position + Vector3.new(0, -(dustHeight * 0.5), 0))
+	dustHolder.Anchored = true
+	dustHolder.CanCollide = false
+	dustHolder.CanTouch = false
+	dustHolder.CanQuery = false
+	dustHolder.Transparency = 1
+	dustHolder.Parent = part
+
+	local dust = Instance.new("ParticleEmitter")
+	dust.Name = "LightDust"
+	dust.Texture = "rbxassetid://243098098"
+	dust.Color = ColorSequence.new(Color3.fromRGB(255, 248, 235))
+	dust.LightEmission = 1
+	dust.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.045),
+		NumberSequenceKeypoint.new(0.5, 0.075),
+		NumberSequenceKeypoint.new(1, 0.025)
+	})
+	dust.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.18),
+		NumberSequenceKeypoint.new(0.8, 0.25),
+		NumberSequenceKeypoint.new(1, 1)
+	})
+	dust.Lifetime = NumberRange.new(3.0, 5.5)
+	dust.Rate = 16
+	dust.Speed = NumberRange.new(0.08, 0.25)
+	dust.SpreadAngle = Vector2.new(180, 180)
+	dust.Parent = dustHolder
 end
 
 local function applyWallLightEffect(fixture)
@@ -18,44 +135,40 @@ local function applyWallLightEffect(fixture)
 	fixture:SetAttribute("CustomWallGlow", true)
 
 	local neonParts = {}
+	local fixtureBase = fixture:FindFirstChild("LightFixture", true)
 
 	for _, obj in ipairs(fixture:GetDescendants()) do
 		if obj:IsA("BasePart") then
 			local pName = obj.Name:lower()
-			if obj.Material == Enum.Material.Neon or pName:find("bulb") or pName:find("neon") or pName:find("glass") or pName:find("shade") then
+			if obj.Material == Enum.Material.Neon or pName == "neon" or pName:find("bulb") or pName:find("glass") or pName:find("shade") then
 				obj.Material = Enum.Material.Neon
 				obj.Color = GLOW_COLOR
 				obj.CastShadow = false
 				table.insert(neonParts, obj)
 			end
-		elseif obj:IsA("Light") or obj:IsA("SurfaceGui") or obj:IsA("BillboardGui") or obj:IsA("Decal") or obj:IsA("Texture") then
-			if obj:IsA("Light") then
-				obj.Enabled = false
-			elseif obj:IsA("BillboardGui") or obj:IsA("SurfaceGui") then
-				obj.Enabled = false
-			end
+		elseif obj:IsA("Light") or obj:IsA("SurfaceGui") or obj:IsA("BillboardGui") then
+			obj.Enabled = false
+		elseif obj:IsA("Beam") or obj:IsA("ParticleEmitter") then
+			obj.Enabled = false
 		end
 	end
 
 	if #neonParts == 0 then return end
 
-	local mainPart = neonParts[1]
-	for _, p in ipairs(neonParts) do
-		if p.Size.Magnitude > mainPart.Size.Magnitude then
-			mainPart = p
-		end
+	for _, bulb in ipairs(neonParts) do
+		createLightShaft(bulb, fixture)
 	end
 
-	-- Мягкий отблеск вокруг плафонов (как оранжевое свечение на стене сверху)
+	local mainPart = fixtureBase or neonParts[1]
+
 	local haloLight = Instance.new("PointLight")
 	haloLight.Name = "SoftWallHalo"
 	haloLight.Color = TOP_HALO_COLOR
-	haloLight.Brightness = 1.35
-	haloLight.Range = 9
+	haloLight.Brightness = 0.55
+	haloLight.Range = 6.5
 	haloLight.Shadows = false
 	haloLight.Parent = mainPart
 
-	-- Направленный вниз мягкий столб света на стену (без тёмного квадрата)
 	local downHolder = Instance.new("Attachment")
 	downHolder.Name = "SoftDownBeam"
 	downHolder.Position = Vector3.new(0, -0.2, 0)
@@ -63,9 +176,9 @@ local function applyWallLightEffect(fixture)
 
 	local spot = Instance.new("SpotLight")
 	spot.Color = WARM_LIGHT_COLOR
-	spot.Brightness = 2.4
-	spot.Range = 16
-	spot.Angle = 78
+	spot.Brightness = 0.95
+	spot.Range = 10.5
+	spot.Angle = 72
 	spot.Face = Enum.NormalId.Bottom
 	spot.Shadows = false
 	spot.Parent = downHolder
@@ -85,6 +198,50 @@ local function scanRoom(room)
 		end
 	end)
 end
+
+local function syncEarlyRoomsLighting()
+	local gameData = ReplicatedStorage:FindFirstChild("GameData")
+	local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
+
+	local origAmbient = Lighting.Ambient
+	local origOutdoor = Lighting.OutdoorAmbient
+	local origExposure = Lighting.ExposureCompensation
+	local origFogEnd = Lighting.FogEnd
+
+	local restored = false
+
+	local function applyEarlyBoost()
+		Lighting.Ambient = Color3.fromRGB(115, 95, 78)
+		Lighting.OutdoorAmbient = Color3.fromRGB(105, 86, 70)
+		Lighting.ExposureCompensation = 0.35
+		if Lighting.FogEnd < 180 then
+			Lighting.FogEnd = 250
+		end
+	end
+
+	local function restoreGameLighting()
+		if restored then return end
+		restored = true
+		Lighting.Ambient = origAmbient
+		Lighting.OutdoorAmbient = origOutdoor
+		Lighting.ExposureCompensation = origExposure
+		Lighting.FogEnd = origFogEnd
+	end
+
+	task.spawn(function()
+		while true do
+			local currentNum = latestRoom and latestRoom.Value or 0
+			if currentNum >= 2 then
+				restoreGameLighting()
+				break
+			end
+			applyEarlyBoost()
+			task.wait(0.15)
+		end
+	end)
+end
+
+syncEarlyRoomsLighting()
 
 for _, room in ipairs(CurrentRooms:GetChildren()) do
 	scanRoom(room)
