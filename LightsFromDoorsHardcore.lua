@@ -8,7 +8,7 @@ local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 local GLOW_COLOR = Color3.fromRGB(255, 226, 185)
 local WARM_LIGHT_COLOR = Color3.fromRGB(255, 210, 160)
 local TOP_HALO_COLOR = Color3.fromRGB(255, 195, 140)
-local BEAM_COLOR = Color3.fromRGB(255, 226, 185)
+local BEAM_COLOR = Color3.fromRGB(255, 212, 130)
 
 local function isSmallFixture(model)
 	if not model:IsA("Model") then return false end
@@ -45,7 +45,7 @@ local function getFloorDropDistance(part, fixture)
 	return 6.8
 end
 
-local function makeBeamLayer(parent, att0, att1, width, topAlpha, midAlpha)
+local function makeBeamLayer(parent, att0, att1, width, topPoint, midPoint, topAlpha, midAlpha)
 	local beam = Instance.new("Beam")
 	beam.Name = "LightShaft"
 	beam.Attachment0 = att0
@@ -54,12 +54,15 @@ local function makeBeamLayer(parent, att0, att1, width, topAlpha, midAlpha)
 	beam.LightEmission = 1
 	beam.LightInfluence = 0
 	beam.FaceCamera = true
+	beam.Segments = 20
 	beam.Width0 = width
 	beam.Width1 = width
 	beam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, topAlpha),
-		NumberSequenceKeypoint.new(0.65, midAlpha),
-		NumberSequenceKeypoint.new(1, 0.985)
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(topPoint, topAlpha),
+		NumberSequenceKeypoint.new(midPoint, midAlpha),
+		NumberSequenceKeypoint.new(0.82, midAlpha + (1 - midAlpha) * 0.45),
+		NumberSequenceKeypoint.new(1, 1)
 	})
 	beam.Parent = parent
 end
@@ -70,7 +73,7 @@ local function createLightShaft(part, fixture)
 	local att0 = Instance.new("Attachment")
 	att0.Name = "BeamTop"
 	att0.Parent = part
-	att0.WorldPosition = part.Position + Vector3.new(0, -0.05, 0)
+	att0.WorldPosition = part.Position + Vector3.new(0, 0.04, 0)
 
 	local att1 = Instance.new("Attachment")
 	att1.Name = "BeamBottom"
@@ -78,27 +81,28 @@ local function createLightShaft(part, fixture)
 	att1.WorldPosition = part.Position + Vector3.new(0, -dropLength, 0)
 
 	if (att1.Position - att0.Position).Magnitude < 0.5 then
-		att0.Position = Vector3.new(0, -0.05, 0)
+		att0.Position = Vector3.new(0, 0.04, 0)
 		att1.Position = Vector3.new(0, -dropLength, 0)
 	end
 
-	-- 12 сверхтонких слоёв: чуть шире по центру и краям с плавным размытием боков
-	local layers = 12
-	local minWidth = 1.55
-	local maxWidth = 3.35
+	local layers = 22
+	local minWidth = 1.5
+	local maxWidth = 3.65
 
 	for i = 0, layers - 1 do
 		local t = i / (layers - 1)
 		local width = minWidth + (maxWidth - minWidth) * t
-		local topAlpha = 0.87 + (0.122 * (t ^ 0.85))
-		local midAlpha = 0.92 + (0.075 * (t ^ 0.85))
-		makeBeamLayer(part, att0, att1, width, topAlpha, midAlpha)
+		local topPoint = 0.02 + (0.22 * (t ^ 1.6))
+		local midPoint = math.min(0.68, topPoint + 0.35)
+		local topAlpha = 0.905 + (0.092 * (t ^ 0.7))
+		local midAlpha = 0.935 + (0.062 * (t ^ 0.7))
+		makeBeamLayer(part, att0, att1, width, topPoint, midPoint, topAlpha, midAlpha)
 	end
 
 	local dustHeight = math.max(2.0, dropLength - 0.3)
 	local dustHolder = Instance.new("Part")
 	dustHolder.Name = "DustZone"
-	dustHolder.Size = Vector3.new(2.75, dustHeight, 1.0)
+	dustHolder.Size = Vector3.new(3.0, dustHeight, 1.0)
 	dustHolder.CFrame = CFrame.new(part.Position + Vector3.new(0, -(dustHeight * 0.5), 0))
 	dustHolder.Anchored = true
 	dustHolder.CanCollide = false
@@ -110,7 +114,7 @@ local function createLightShaft(part, fixture)
 	local dust = Instance.new("ParticleEmitter")
 	dust.Name = "LightDust"
 	dust.Texture = "rbxassetid://243098098"
-	dust.Color = ColorSequence.new(Color3.fromRGB(255, 248, 235))
+	dust.Color = ColorSequence.new(Color3.fromRGB(255, 244, 214))
 	dust.LightEmission = 1
 	dust.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.045),
