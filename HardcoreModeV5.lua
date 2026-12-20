@@ -1,13 +1,6 @@
--- Welcome
 local latestRoom = game.ReplicatedStorage.GameData.LatestRoom
 local cache = {}
 local busy = false
-local startTime = os.clock()
-local MAX_DURATION = 1000
-
-local function isActive()
-    return (os.clock() - startTime) < MAX_DURATION
-end
 
 local function getScript(url)
     if not cache[url] then
@@ -72,13 +65,10 @@ runSafe("https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/
 coroutine.wrap(function()
     local url = "https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/refs/heads/main/Shocker.lua"
     getScript(url)
-    while isActive() do
+    while true do
         task.wait(53)
-        if not isActive() then break end
         latestRoom.Changed:Wait()
-        if not isActive() then break end
-        while busy and isActive() do task.wait(2) end
-        if not isActive() then break end
+        while busy do task.wait(2) end
         busy = true
         runSafe(url)
         task.wait(4)
@@ -90,13 +80,10 @@ end)()
 coroutine.wrap(function()
     local url = "https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/refs/heads/main/Ripper.lua"
     getScript(url)
-    while isActive() do
+    while true do
         task.wait(211)
-        if not isActive() then break end
         latestRoom.Changed:Wait()
-        if not isActive() then break end
-        while busy and isActive() do task.wait(2) end
-        if not isActive() then break end
+        while busy do task.wait(2) end
         busy = true
         runSafe(url)
         task.wait(6)
@@ -108,13 +95,10 @@ end)()
 coroutine.wrap(function()
     local url = "https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/refs/heads/main/Cease.lua"
     getScript(url)
-    while isActive() do
+    while true do
         task.wait(277)
-        if not isActive() then break end
         latestRoom.Changed:Wait()
-        if not isActive() then break end
-        while busy and isActive() do task.wait(2) end
-        if not isActive() then break end
+        while busy do task.wait(2) end
         busy = true
         runSafe(url)
         task.wait(6)
@@ -126,13 +110,10 @@ end)()
 coroutine.wrap(function()
     local url = "https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/refs/heads/main/Frostbite.lua"
     getScript(url)
-    while isActive() do
+    while true do
         task.wait(337)
-        if not isActive() then break end
         latestRoom.Changed:Wait()
-        if not isActive() then break end
-        while busy and isActive() do task.wait(2) end
-        if not isActive() then break end
+        while busy do task.wait(2) end
         busy = true
         runSafe(url)
         task.wait(6)
@@ -144,13 +125,10 @@ end)()
 coroutine.wrap(function()
     local url = "https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/refs/heads/main/Rebound.lua"
     getScript(url)
-    while isActive() do
+    while true do
         task.wait(353)
-        if not isActive() then break end
         latestRoom.Changed:Wait()
-        if not isActive() then break end
-        while busy and isActive() do task.wait(2) end
-        if not isActive() then break end
+        while busy do task.wait(2) end
         busy = true
         runSafe(url)
         task.wait(6)
@@ -162,13 +140,10 @@ end)()
 coroutine.wrap(function()
     local url = "https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/refs/heads/main/Deergod.lua"
     getScript(url)
-    while isActive() do
+    while true do
         task.wait(419)
-        if not isActive() then break end
         latestRoom.Changed:Wait()
-        if not isActive() then break end
-        while busy and isActive() do task.wait(2) end
-        if not isActive() then break end
+        while busy do task.wait(2) end
         busy = true
         runSafe(url)
         task.wait(6)
@@ -180,13 +155,10 @@ end)()
 coroutine.wrap(function()
     local url = "https://raw.githubusercontent.com/itsmineaacrosswood/Doors-Hardcore-V5/refs/heads/main/Silence.lua"
     getScript(url)
-    while isActive() do
+    while true do
         task.wait(487)
-        if not isActive() then break end
         latestRoom.Changed:Wait()
-        if not isActive() then break end
-        while busy and isActive() do task.wait(2) end
-        if not isActive() then break end
+        while busy do task.wait(2) end
         busy = true
         runSafe(url)
         task.wait(6)
