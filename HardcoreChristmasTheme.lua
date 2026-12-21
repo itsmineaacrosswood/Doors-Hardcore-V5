@@ -4,9 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
 local SEEK_EYE_IMAGE_ID = "rbxassetid://105004021255195"
-local CHRISTMAS_TEXTURE_ID = "rbxassetid://11738695816"
-local CHRISTMAS_MUSIC_ID = "rbxassetid://1838667568"
-local MUSIC_VOLUME = 0.15
+local CHRISTMAS_MUSIC_ID = "rbxassetid://1841342574"
+local MUSIC_VOLUME = 0.08
 
 local MIN_ROOM_SIZE = 36
 local EARLY_RANGE = {12, 30}
@@ -16,6 +15,7 @@ local MAX_LATE_SPAWNS = 2
 
 local earlySpawnsCount = 0
 local lateSpawnsCount = 0
+local activeTrees = {}
 
 local CHRISTMAS_PALETTE = {
 	Color3.fromRGB(185, 35, 35),
@@ -36,13 +36,16 @@ local function playChristmasMusic()
 		sound.Looped = true
 		sound.Parent = SoundService
 		sound:Play()
+
+		sound.Ended:Connect(function()
+			sound:Play()
+		end)
 	end)
 end
 
 local function styleSeekEyeFast(eyeObj)
 	if not eyeObj or eyeObj:GetAttribute("EyeStyled") then return end
 	eyeObj:SetAttribute("EyeStyled", true)
-
 	local parts = eyeObj:IsA("BasePart") and {eyeObj} or eyeObj:GetChildren()
 	for _, p in ipairs(parts) do
 		if p:IsA("BasePart") then
@@ -71,29 +74,15 @@ local function stylePart(part, index)
 		return
 	end
 
-	if string.find(n, "hitbox") or string.find(n, "collision") then return end
-	if string.find(n, "trigger") then return end
+	if string.find(n, "hitbox") or string.find(n, "collision") or string.find(n, "trigger") then
+		return
+	end
 
 	part:SetAttribute("ChristmasStyled", true)
 
 	if string.find(n, "wall") or string.find(p, "wall") or string.find(n, "pillar") then
 		part.Material = Enum.Material.SmoothPlastic
-		part.Color = Color3.fromRGB(225, 230, 238)
-		local faces = {
-			Enum.NormalId.Front,
-			Enum.NormalId.Back,
-			Enum.NormalId.Left,
-			Enum.NormalId.Right
-		}
-		for _, face in ipairs(faces) do
-			local tex = Instance.new("Texture")
-			tex.Texture = CHRISTMAS_TEXTURE_ID
-			tex.Face = face
-			tex.StudsPerTileU = 8
-			tex.StudsPerTileV = 8
-			tex.Transparency = 0.18
-			tex.Parent = part
-		end
+		part.Color = Color3.fromRGB(228, 234, 242)
 	elseif string.find(n, "floor") or string.find(p, "floor") or string.find(n, "rug") then
 		part.Color = Color3.fromRGB(145, 25, 30)
 		part.Material = Enum.Material.Fabric
@@ -103,10 +92,22 @@ local function stylePart(part, index)
 	end
 end
 
-local function spawnChristmasTree(room, groundPos)
+local function cleanupOldTrees(currentRoomNum)
+	for roomNum, tree in pairs(activeTrees) do
+		if currentRoomNum - roomNum >= 3 then
+			if tree and tree.Parent then
+				tree:Destroy()
+			end
+			activeTrees[roomNum] = nil
+		end
+	end
+end
+
+local function spawnChristmasTree(room, groundPos, roomNum)
 	local treeModel = Instance.new("Model")
 	treeModel.Name = "CustomChristmasTree"
 	treeModel.Parent = room
+	activeTrees[roomNum] = treeModel
 
 	local trunk = Instance.new("Part")
 	trunk.Name = "Trunk"
@@ -180,8 +181,8 @@ local function spawnChristmasTree(room, groundPos)
 	star.Parent = treeModel
 
 	local treeLight = Instance.new("PointLight")
-	treeLight.Brightness = 2.2
-	treeLight.Range = 32
+	treeLight.Brightness = 1.8
+	treeLight.Range = 26
 	treeLight.Color = Color3.fromRGB(255, 225, 165)
 	treeLight.Parent = star
 end
@@ -214,10 +215,7 @@ local function findSafeCenterInsideRoom(room)
 		maxZ = math.max(maxZ, pos.Z + half.Z)
 	end
 
-	local sizeX = maxX - minX
-	local sizeZ = maxZ - minZ
-
-	if sizeX < MIN_ROOM_SIZE or sizeZ < MIN_ROOM_SIZE then
+	if (maxX - minX) < MIN_ROOM_SIZE or (maxZ - minZ) < MIN_ROOM_SIZE then
 		return nil
 	end
 
@@ -253,20 +251,24 @@ end
 local function processRoom(room)
 	if not room or room:GetAttribute("ChristmasRoomProcessed") then return end
 	room:SetAttribute("ChristmasRoomProcessed", true)
-	task.wait(0.2)
+	task.wait(0.25)
 
 	pcall(function()
 		local descendants = room:GetDescendants()
 		for i, obj in ipairs(descendants) do
 			stylePart(obj, i)
+			if i % 60 == 0 then
+				task.wait()
+			end
 		end
 
 		local roomNum = tonumber(room.Name)
 		if not roomNum then return end
 
+		cleanupOldTrees(roomNum)
+
 		local inEarly = roomNum >= EARLY_RANGE[1] and roomNum <= EARLY_RANGE[2]
 		local canEarly = inEarly and (earlySpawnsCount < MAX_EARLY_SPAWNS)
-
 		local inLate = roomNum >= LATE_RANGE[1] and roomNum <= LATE_RANGE[2]
 		local canLate = inLate and (lateSpawnsCount < MAX_LATE_SPAWNS)
 
@@ -274,7 +276,7 @@ local function processRoom(room)
 
 		local safeGround = findSafeCenterInsideRoom(room)
 		if safeGround and math.random(1, 100) <= 65 then
-			spawnChristmasTree(room, safeGround)
+			spawnChristmasTree(room, safeGround, roomNum)
 			if canEarly then
 				earlySpawnsCount += 1
 			elseif canLate then
@@ -287,7 +289,6 @@ end
 playChristmasMusic()
 
 local currentRooms = Workspace:WaitForChild("CurrentRooms")
-
 for _, room in ipairs(currentRooms:GetChildren()) do
 	task.spawn(processRoom, room)
 end
@@ -295,13 +296,3 @@ end
 currentRooms.ChildAdded:Connect(function(newRoom)
 	task.spawn(processRoom, newRoom)
 end)
-
-local gameData = ReplicatedStorage:FindFirstChild("GameData")
-if gameData and gameData:FindFirstChild("LatestRoom") then
-	gameData.LatestRoom.Changed:Connect(function(val)
-		local room = currentRooms:FindFirstChild(tostring(val))
-		if room then
-			task.spawn(processRoom, room)
-		end
-	end)
-end
