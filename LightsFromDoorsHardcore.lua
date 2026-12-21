@@ -1,14 +1,14 @@
--- Lights
+-- Lights (Soft)
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 
-local GLOW_COLOR = Color3.fromRGB(255, 226, 185)
-local WARM_LIGHT_COLOR = Color3.fromRGB(255, 210, 160)
-local TOP_HALO_COLOR = Color3.fromRGB(255, 195, 140)
-local BEAM_COLOR = Color3.fromRGB(255, 212, 130)
+local GLOW_COLOR = Color3.fromRGB(215, 185, 145)
+local WARM_LIGHT_COLOR = Color3.fromRGB(235, 190, 140)
+local TOP_HALO_COLOR = Color3.fromRGB(230, 175, 125)
+local BEAM_COLOR = Color3.fromRGB(235, 192, 125)
 
 local function isSmallFixture(model)
 	if not model:IsA("Model") then return false end
@@ -51,17 +51,17 @@ local function makeBeamLayer(parent, att0, att1, width, topPoint, midPoint, topA
 	beam.Attachment0 = att0
 	beam.Attachment1 = att1
 	beam.Color = ColorSequence.new(BEAM_COLOR)
-	beam.LightEmission = 1
-	beam.LightInfluence = 0
+	beam.LightEmission = 0.65
+	beam.LightInfluence = 0.2
 	beam.FaceCamera = true
-	beam.Segments = 20
+	beam.Segments = 12
 	beam.Width0 = width
 	beam.Width1 = width
 	beam.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
 		NumberSequenceKeypoint.new(topPoint, topAlpha),
 		NumberSequenceKeypoint.new(midPoint, midAlpha),
-		NumberSequenceKeypoint.new(0.82, midAlpha + (1 - midAlpha) * 0.45),
+		NumberSequenceKeypoint.new(0.82, midAlpha + (1 - midAlpha) * 0.55),
 		NumberSequenceKeypoint.new(1, 1)
 	})
 	beam.Parent = parent
@@ -85,17 +85,17 @@ local function createLightShaft(part, fixture)
 		att1.Position = Vector3.new(0, -dropLength, 0)
 	end
 
-	local layers = 22
-	local minWidth = 1.5
-	local maxWidth = 3.65
+	local layers = 15
+	local minWidth = 1.45
+	local maxWidth = 3.45
 
 	for i = 0, layers - 1 do
 		local t = i / (layers - 1)
 		local width = minWidth + (maxWidth - minWidth) * t
-		local topPoint = 0.02 + (0.22 * (t ^ 1.6))
+		local topPoint = 0.03 + (0.22 * (t ^ 1.6))
 		local midPoint = math.min(0.68, topPoint + 0.35)
-		local topAlpha = 0.905 + (0.092 * (t ^ 0.7))
-		local midAlpha = 0.935 + (0.062 * (t ^ 0.7))
+		local topAlpha = 0.968 + (0.030 * (t ^ 0.7))
+		local midAlpha = 0.978 + (0.020 * (t ^ 0.7))
 		makeBeamLayer(part, att0, att1, width, topPoint, midPoint, topAlpha, midAlpha)
 	end
 
@@ -114,22 +114,22 @@ local function createLightShaft(part, fixture)
 	local dust = Instance.new("ParticleEmitter")
 	dust.Name = "LightDust"
 	dust.Texture = "rbxassetid://243098098"
-	dust.Color = ColorSequence.new(Color3.fromRGB(255, 244, 214))
-	dust.LightEmission = 1
+	dust.Color = ColorSequence.new(Color3.fromRGB(235, 220, 190))
+	dust.LightEmission = 0.6
 	dust.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.045),
-		NumberSequenceKeypoint.new(0.5, 0.075),
-		NumberSequenceKeypoint.new(1, 0.025)
+		NumberSequenceKeypoint.new(0, 0.04),
+		NumberSequenceKeypoint.new(0.5, 0.065),
+		NumberSequenceKeypoint.new(1, 0.02)
 	})
 	dust.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.2, 0.18),
-		NumberSequenceKeypoint.new(0.8, 0.25),
+		NumberSequenceKeypoint.new(0.25, 0.45),
+		NumberSequenceKeypoint.new(0.75, 0.55),
 		NumberSequenceKeypoint.new(1, 1)
 	})
-	dust.Lifetime = NumberRange.new(3.0, 5.5)
-	dust.Rate = 16
-	dust.Speed = NumberRange.new(0.08, 0.25)
+	dust.Lifetime = NumberRange.new(3.0, 5.0)
+	dust.Rate = 8
+	dust.Speed = NumberRange.new(0.08, 0.22)
 	dust.SpreadAngle = Vector2.new(180, 180)
 	dust.Parent = dustHolder
 end
@@ -168,8 +168,8 @@ local function applyWallLightEffect(fixture)
 	local haloLight = Instance.new("PointLight")
 	haloLight.Name = "SoftWallHalo"
 	haloLight.Color = TOP_HALO_COLOR
-	haloLight.Brightness = 0.55
-	haloLight.Range = 6.5
+	haloLight.Brightness = 0.3
+	haloLight.Range = 5.5
 	haloLight.Shadows = false
 	haloLight.Parent = mainPart
 
@@ -180,9 +180,9 @@ local function applyWallLightEffect(fixture)
 
 	local spot = Instance.new("SpotLight")
 	spot.Color = WARM_LIGHT_COLOR
-	spot.Brightness = 0.95
-	spot.Range = 10.5
-	spot.Angle = 72
+	spot.Brightness = 0.55
+	spot.Range = 9.0
+	spot.Angle = 70
 	spot.Face = Enum.NormalId.Bottom
 	spot.Shadows = false
 	spot.Parent = downHolder
@@ -215,9 +215,9 @@ local function syncEarlyRoomsLighting()
 	local restored = false
 
 	local function applyEarlyBoost()
-		Lighting.Ambient = Color3.fromRGB(115, 95, 78)
-		Lighting.OutdoorAmbient = Color3.fromRGB(105, 86, 70)
-		Lighting.ExposureCompensation = 0.35
+		Lighting.Ambient = Color3.fromRGB(95, 80, 66)
+		Lighting.OutdoorAmbient = Color3.fromRGB(88, 74, 60)
+		Lighting.ExposureCompensation = 0.1
 		if Lighting.FogEnd < 180 then
 			Lighting.FogEnd = 250
 		end
