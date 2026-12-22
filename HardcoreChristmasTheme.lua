@@ -2,6 +2,7 @@
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local Lighting = game:GetService("Lighting")
 
 local SEEK_EYE_IMAGE_ID = "rbxassetid://105004021255195"
 local CHRISTMAS_MUSIC_ID = "rbxassetid://1841342574"
@@ -23,6 +24,24 @@ local CHRISTMAS_PALETTE = {
 	Color3.fromRGB(235, 240, 245),
 	Color3.fromRGB(218, 175, 55)
 }
+
+-- Делаем все комнаты тёмными без нагрузки на телефон
+local function enableDarkRooms()
+	task.spawn(function()
+		while true do
+			Lighting.Ambient = Color3.fromRGB(6, 6, 8)
+			Lighting.OutdoorAmbient = Color3.fromRGB(4, 4, 6)
+			Lighting.Brightness = 0.15
+			Lighting.ExposureCompensation = -0.35
+			Lighting.FogColor = Color3.fromRGB(4, 4, 6)
+			Lighting.FogStart = 5
+			if Lighting.FogEnd > 55 or Lighting.FogEnd == 0 then
+				Lighting.FogEnd = 55
+			end
+			task.wait(0.5)
+		end
+	end)
+end
 
 local function playChristmasMusic()
 	pcall(function()
@@ -181,8 +200,8 @@ local function spawnChristmasTree(room, groundPos, roomNum)
 	star.Parent = treeModel
 
 	local treeLight = Instance.new("PointLight")
-	treeLight.Brightness = 1.8
-	treeLight.Range = 26
+	treeLight.Brightness = 1.4
+	treeLight.Range = 22
 	treeLight.Color = Color3.fromRGB(255, 225, 165)
 	treeLight.Parent = star
 end
@@ -286,6 +305,7 @@ local function processRoom(room)
 	end)
 end
 
+enableDarkRooms()
 playChristmasMusic()
 
 local currentRooms = Workspace:WaitForChild("CurrentRooms")
