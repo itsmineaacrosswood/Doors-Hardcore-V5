@@ -84,7 +84,7 @@ local function makeBeamLayer(parent, att0, att1, width, topPoint, midPoint, topA
 	beam.LightEmission = 0.95
 	beam.LightInfluence = 0.05
 	beam.FaceCamera = true
-	beam.Segments = 12
+	beam.Segments = 20
 	beam.Width0 = width
 	beam.Width1 = width
 	beam.Transparency = NumberSequence.new({
@@ -115,14 +115,14 @@ local function createLightShaft(part, fixture)
 		att1.Position = Vector3.new(0, -dropLength, 0)
 	end
 
-	local layers = 15
+	local layers = 22
 	local minWidth = 1.5
-	local maxWidth = 3.55
+	local maxWidth = 3.65
 
-	local baseTopAlpha = 0.83
-	local spanTopAlpha = 0.15
-	local baseMidAlpha = 0.88
-	local spanMidAlpha = 0.11
+	local baseTopAlpha = 0.875
+	local spanTopAlpha = 0.115
+	local baseMidAlpha = 0.915
+	local spanMidAlpha = 0.080
 
 	for i = 0, layers - 1 do
 		local t = i / (layers - 1)
@@ -150,7 +150,7 @@ local function createLightShaft(part, fixture)
 	dust.Name = "LightDust"
 	dust.Texture = "rbxassetid://243098098"
 	dust.Color = ColorSequence.new(Color3.fromRGB(250, 235, 205))
-	dust.LightEmission = 0.8
+	dust.LightEmission = 0.85
 	dust.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.045),
 		NumberSequenceKeypoint.new(0.5, 0.07),
@@ -158,13 +158,13 @@ local function createLightShaft(part, fixture)
 	})
 	dust.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.25, 0.3),
-		NumberSequenceKeypoint.new(0.75, 0.4),
+		NumberSequenceKeypoint.new(0.25, 0.25),
+		NumberSequenceKeypoint.new(0.75, 0.35),
 		NumberSequenceKeypoint.new(1, 1)
 	})
-	dust.Lifetime = NumberRange.new(3.0, 5.0)
-	dust.Rate = 8
-	dust.Speed = NumberRange.new(0.08, 0.22)
+	dust.Lifetime = NumberRange.new(3.0, 5.5)
+	dust.Rate = 14
+	dust.Speed = NumberRange.new(0.08, 0.25)
 	dust.SpreadAngle = Vector2.new(180, 180)
 	dust.Parent = dustHolder
 end
