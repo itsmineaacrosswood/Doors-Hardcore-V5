@@ -313,3 +313,7 @@ local function SpawnReb()
 end
 
 pcall(SpawnReb)
+
+	if getgenv().GrantHardcoreAchievement then
+		getgenv().GrantHardcoreAchievement("Rebound")
+end
