@@ -1,4 +1,3 @@
--- Rebound Fixed (V5)
 local G = getgenv()
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local remotesFolder = nil
@@ -95,18 +94,22 @@ local function Rebound()
 
 	if not entity then return end
 
-	local function GetLastRoom()
-		return currentRooms:FindFirstChild(plusRoom)
-	end
+	local spawnRoom = currentRooms:FindFirstChild(tostring(plusRoom)) or currentRooms:FindFirstChild(tostring(latestRoom.Value))
+	local exitPart = spawnRoom and (spawnRoom:FindFirstChild("RoomExit") or spawnRoom:FindFirstChild("RoomEntrance"))
 	local entityPart = entity.PrimaryPart or entity:FindFirstChildWhichIsA("BasePart")
-	entityPart.CFrame = GetLastRoom().RoomExit.CFrame + Vector3.new(0, 0.6, 0)
+
+	if not entityPart or not exitPart then
+		entity:Destroy()
+		return
+	end
+
+	entityPart.CFrame = exitPart.CFrame + Vector3.new(0, 0.6, 0)
 	entityPart.CanCollide = false
 	entityPart.Anchored = true
 	task.wait(4)
 
 	if workspace:FindFirstChild("SeekMovingNewClone") or workspace:FindFirstChild("SeekMoving") then
-		entityPart.CanCollide = false
-		entityPart.Anchored = false
+		entity:Destroy()
 		return
 	end
 
@@ -243,15 +246,14 @@ local function Rebound()
 		end
 	end)
 
-	for i = latestRoom.Value, 1, -1 do
-		if currentRooms:FindFirstChild(i) then
-			local room = currentRooms[i]
-			if room and room:FindFirstChild("RoomEntrance") then
-				local abc = room:FindFirstChild("RoomEntrance")
-				local jerk = game.TweenService:Create(entityPart, TweenInfo.new(speed, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {CFrame = abc.CFrame + Vector3.new(0, 0.9, 0)})
-				jerk:Play()
-				jerk.Completed:Wait()
-			end
+	local minRoom = math.max(1, latestRoom.Value - 7)
+	for i = latestRoom.Value, minRoom, -1 do
+		local room = currentRooms:FindFirstChild(tostring(i))
+		if room and room:FindFirstChild("RoomEntrance") then
+			local abc = room:FindFirstChild("RoomEntrance")
+			local jerk = game.TweenService:Create(entityPart, TweenInfo.new(speed, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {CFrame = abc.CFrame + Vector3.new(0, 0.9, 0)})
+			jerk:Play()
+			jerk.Completed:Wait()
 		end
 	end
 
@@ -268,7 +270,7 @@ local function SpawnReb()
 	arrival.Parent = workspace
 	arrival.Volume = 5
 	arrival:Play()
-	game.Debris:AddItem(arrival, 10)
+	game.Debris:AddItem(arrival, 8)
 
 	local cameraShaker = require(game.ReplicatedStorage.CameraShaker)
 	local camera = workspace.CurrentCamera
@@ -298,22 +300,9 @@ local function SpawnReb()
 		maxRebounds = maxRebounds - 1
 	end
 
-	local AchievementModule = game.Players.LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game.RemoteListener.Modules.AchievementUnlock
-	if AchievementModule == nil then return end
-	if workspace:FindFirstChild("ReboundAchievement") then return end
-	if not game.ReplicatedStorage:FindFirstChild("ModulesShared") then return end
-	local unlockFunc = require(AchievementModule)
-	if not workspace:FindFirstChild("ReboundAchievement") then
-		unlockFunc(nil, "Rebound")
+	if getgenv().GrantHardcoreAchievement then
+		getgenv().GrantHardcoreAchievement("Rebound")
 	end
-	local ObtainedBadge = Instance.new("BoolValue")
-	ObtainedBadge.Name = "ReboundAchievement"
-	ObtainedBadge.Value = true
-	ObtainedBadge.Parent = workspace
 end
 
 pcall(SpawnReb)
-
-	if getgenv().GrantHardcoreAchievement then
-		getgenv().GrantHardcoreAchievement("Rebound")
-end
