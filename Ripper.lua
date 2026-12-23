@@ -399,3 +399,6 @@ end
 
 task.spawn(function() pcall(SPAWNHORROR) end)
 
+if getgenv().GrantHardcoreAchievement
+    then getgenv().GrantHardcoreAchievement("Ripper")
+end
