@@ -255,6 +255,13 @@ end
 
 task.spawn(SpawnShocker)
 
-	if getgenv().GrantHardcoreAchievement then
-		getgenv().GrantHardcoreAchievement("Shocker")
+	if not isPlayerLooking() then
+		mainPart.Anchored = false
+		mainPart.CanCollide = false
+		if getgenv().GrantHardcoreAchievement then
+			getgenv().GrantHardcoreAchievement("Shocker")
+		end
+		task.wait(6)
+		if entity then entity:Destroy() end
+		return
 end
