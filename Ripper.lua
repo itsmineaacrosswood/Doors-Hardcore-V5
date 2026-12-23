@@ -399,6 +399,20 @@ end
 
 task.spawn(function() pcall(SPAWNHORROR) end)
 
-	if getgenv().GrantHardcoreAchievement then
-		getgenv().GrantHardcoreAchievement("Ripper")
-end
+	if not breakMove and entity and entity.Parent then
+		if camShake and cameraShaker then camShake:Shake(cameraShaker.Presets.Explosion) end
+		local lastR = currentRooms:FindFirstChild(tostring(latestRoom.Value))
+		if lastR and lastR:FindFirstChild("Door") then
+			pcall(function() lastR.Door.ClientOpen:FireServer() end)
+		end
+		slam:Play()
+		task.wait(1)
+		entityPart.Anchored = false
+		entityPart.CanCollide = false
+
+		if getgenv().GrantHardcoreAchievement then
+			getgenv().GrantHardcoreAchievement("Ripper")
+		end
+
+		game:GetService("Debris"):AddItem(entity, 5)
+	end
