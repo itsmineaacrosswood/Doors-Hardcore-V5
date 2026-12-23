@@ -255,6 +255,7 @@ end
 
 task.spawn(SpawnShocker)
 
+	task.wait(0.1)
 	if not isPlayerLooking() then
 		mainPart.Anchored = false
 		mainPart.CanCollide = false
@@ -264,4 +265,84 @@ task.spawn(SpawnShocker)
 		task.wait(6)
 		if entity then entity:Destroy() end
 		return
+	end
+
+	task.spawn(function()
+		local lastLookState = isPlayerLooking()
+		local timeSinceLastLook = 0
+
+		while entity and entity.Parent and not hasAttacked do
+			task.wait(0.05)
+			local currentLookState = isPlayerLooking()
+
+			if currentLookState then
+				if not lastLookState then
+					lookingTime = 0
+				end
+				lookingTime = lookingTime + 0.05
+				timeSinceLastLook = 0
+			else
+				timeSinceLastLook = timeSinceLastLook + 0.05
+
+				if lookingTime > 0.1 and lookingTime < 1.9 and timeSinceLastLook > 0.1 then
+					mainPart.Anchored = false
+					mainPart.CanCollide = false
+					if getgenv().GrantHardcoreAchievement then
+						getgenv().GrantHardcoreAchievement("Shocker")
+					end
+					task.wait(6)
+					if entity then entity:Destroy() end
+					break
+				end
+
+				if timeSinceLastLook > 0.5 then
+					lookingTime = 0
+				end
+			end
+
+			lastLookState = currentLookState
+
+			if lookingTime >= 1.9 and not hasAttacked then
+				hasAttacked = true
+				if attackSound then attackSound:Play() end
+				mainPart.Anchored = true
+				mainPart.CanCollide = true
+
+				local attackTween = game:GetService("TweenService"):Create(mainPart,
+					TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.In),
+					{CFrame = Root.CFrame}
+				)
+				attackTween:Play()
+
+				task.delay(0.37, function()
+					if Hum and Hum.Health > 0 then
+						Hum:TakeDamage(25)
+						camShake:Shake(cameraShaker.Presets.Explosion)
+						local statsFolder = game.ReplicatedStorage:FindFirstChild("GameStats")
+						if statsFolder then
+							local playerStat = statsFolder:FindFirstChild("Player_" .. Char.Name)
+							if playerStat and playerStat:FindFirstChild("Total") and playerStat.Total:FindFirstChild("DeathCause") then
+								playerStat.Total.DeathCause.Value = "Shocker"
+							end
+						end
+						local hints = {
+							"You died to who you call Shocker...",
+							"Don't look at it or it stuns you!"
+						}
+						local rem = ReplicatedStorage:FindFirstChild("RemotesFolder") or ReplicatedStorage:FindFirstChild("Bricks")
+						if rem and rem:FindFirstChild("DeathHint") then
+							firesignal(rem.DeathHint.OnClientEvent, hints, "Blue")
+						end
+					end
+				end)
+
+				attackTween.Completed:Wait()
+				task.wait(0.75)
+				if entity then entity:Destroy() end
+				break
+			end
+		end
+	end)
 end
+
+task.spawn(SpawnShocker)
