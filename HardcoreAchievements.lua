@@ -61,13 +61,13 @@ local AchievementsData = {
 		Image = "rbxassetid://12231244908"
 	},
 	DeerGod = {
-		Title = "Running for my life",
+		Title = "Last Chance to Look Away",
 		Desc = "Why are you running?",
 		Reason = "Encounter Dear God.",
 		Image = "rbxassetid://11394027261"
 	},
 	Silence = {
-		Title = "Careful Listener",
+		Title = "Eyes Closed Ears Open",
 		Desc = "Shhh.. do you hear that?",
 		Reason = "Successfully encounter Silence",
 		Image = silenceImage
