@@ -4,10 +4,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 
-local GLOW_COLOR = Color3.fromRGB(255, 206, 130)
-local BEAM_COLOR = Color3.fromRGB(255, 198, 105)
-local SPOT_COLOR = Color3.fromRGB(255, 185, 115)
-local POINT_COLOR = Color3.fromRGB(255, 190, 125)
+local GLOW_COLOR = Color3.fromRGB(235, 167, 98)
+local BEAM_COLOR = Color3.fromRGB(255, 255, 127)
+local SPOT_COLOR = Color3.fromRGB(255, 176, 139)
+local POINT_COLOR = Color3.fromRGB(255, 182, 148)
 
 local roomConnections = {}
 local roomShafts = {}
@@ -205,20 +205,24 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 			setShaftVisible(false)
 			return
 		end
-		local alive = isFixtureWorking(fixture, neonPart) and (neonPart.Material == Enum.Material.Neon)
+		local alive = not (neonPart.Transparency >= 0.5) and (neonPart.Material == Enum.Material.Neon)
 		setShaftVisible(alive)
 	end
 
-	local syncingColor = false
-	local function syncAllColors(newCol)
-		if syncingColor then return end
+	local lockingFixtureColor = false
+	local function keepFixtureOriginalColor(part)
+		if lockingFixtureColor or not part or not part.Parent then return end
+		if part.Color ~= GLOW_COLOR then
+			lockingFixtureColor = true
+			part.Color = GLOW_COLOR
+			lockingFixtureColor = false
+		end
+	end
+
+	local function syncBeamColorsOnly(newCol)
 		if isColorBroken(newCol) then
 			setShaftVisible(false)
 			return
-		end
-		syncingColor = true
-		if neonPart and neonPart.Parent and neonPart.Color ~= newCol then
-			neonPart.Color = newCol
 		end
 		if mainBeam and mainBeam.Parent then
 			mainBeam.Color = ColorSequence.new(newCol)
@@ -235,27 +239,35 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 		if dust and dust.Parent then
 			dust.Color = ColorSequence.new(newCol)
 		end
-		syncingColor = false
 		refreshState()
 	end
 
 	neonPart:GetPropertyChangedSignal("Material"):Connect(refreshState)
 	neonPart:GetPropertyChangedSignal("Transparency"):Connect(refreshState)
 	neonPart:GetPropertyChangedSignal("Color"):Connect(function()
-		syncAllColors(neonPart.Color)
+		local col = neonPart.Color
+		if col ~= GLOW_COLOR then
+			syncBeamColorsOnly(col)
+			keepFixtureOriginalColor(neonPart)
+		end
 	end)
 
 	local fixturePart = fixture:FindFirstChild("LightFixture", true)
 	if fixturePart and fixturePart:IsA("BasePart") then
+		fixturePart.Color = GLOW_COLOR
 		fixturePart:GetPropertyChangedSignal("Color"):Connect(function()
-			syncAllColors(fixturePart.Color)
+			local col = fixturePart.Color
+			if col ~= GLOW_COLOR then
+				syncBeamColorsOnly(col)
+				keepFixtureOriginalColor(fixturePart)
+			end
 		end)
 	end
 
 	for _, obj in ipairs(fixture:GetDescendants()) do
 		if obj:IsA("Light") and obj.Name ~= "HardcoreCustomSpot" and obj.Name ~= "HardcoreCustomPoint" then
 			obj:GetPropertyChangedSignal("Color"):Connect(function()
-				syncAllColors(obj.Color)
+				syncBeamColorsOnly(obj.Color)
 			end)
 			obj:GetPropertyChangedSignal("Enabled"):Connect(refreshState)
 		end
@@ -294,16 +306,8 @@ local function applyHardcoreFixture(fixture, roomKey)
 
 	fixture:SetAttribute("CustomWallGlow", true)
 
-	local initialColor = GLOW_COLOR
-	local origLight = fixture:FindFirstChildWhichIsA("Light", true)
-	if origLight and origLight.Color ~= Color3.new(1, 1, 1) and not isColorBroken(origLight.Color) then
-		initialColor = origLight.Color
-	elseif targetNeon.Color ~= Color3.new(1, 1, 1) and not isColorBroken(targetNeon.Color) then
-		initialColor = targetNeon.Color
-	end
-
 	targetNeon.Material = Enum.Material.Neon
-	targetNeon.Color = initialColor
+	targetNeon.Color = GLOW_COLOR
 	targetNeon.CastShadow = false
 
 	for _, obj in ipairs(fixture:GetDescendants()) do
@@ -313,9 +317,6 @@ local function applyHardcoreFixture(fixture, roomKey)
 	end
 
 	buildExactHardcoreLight(targetNeon, fixture, roomKey)
-	if initialColor ~= GLOW_COLOR then
-		targetNeon.Color = initialColor
-	end
 end
 
 local function cleanupOldRooms(currentRoomNum)
