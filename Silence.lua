@@ -240,3 +240,6 @@ end
 
 task.spawn(function() pcall(Silence) end)
 
+	if getgenv().GrantHardcoreAchievement then
+		getgenv().GrantHardcoreAchievement("Silence")
+end
