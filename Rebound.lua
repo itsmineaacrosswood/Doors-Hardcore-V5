@@ -1,3 +1,4 @@
+-- Rebound Fixed (V5)
 local G = getgenv()
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local remotesFolder = nil
@@ -71,83 +72,44 @@ G.LoadGithubModel = function(url)
 end
 
 local function Rebound()
-	local repStorage = game:GetService("ReplicatedStorage")
-	local runService = game:GetService("RunService")
-	local gameData = repStorage:WaitForChild("GameData")
-	local latestRoom = gameData:WaitForChild("LatestRoom")
-	local currentRooms = workspace:WaitForChild("CurrentRooms")
+	local repStorage = game.ReplicatedStorage
+	local gameData = repStorage.GameData
+	local latestRoom = gameData.LatestRoom
+	local plusRoom = latestRoom.Value + 1
+	local currentRooms = workspace.CurrentRooms
 	local killed = false
-	local flySpeed = 65
-	local heightOffset = Vector3.new(0, 3.5, 0)
-
-	local cameraShaker = require(repStorage:WaitForChild("CameraShaker"))
+	local speed = 2
+	local entity = nil
+	local cameraShaker = require(game.ReplicatedStorage.CameraShaker)
 	local camera = workspace.CurrentCamera
+
 	local camShake = cameraShaker.new(Enum.RenderPriority.Camera.Value, function(cf)
 		camera.CFrame = camera.CFrame * cf
 	end)
 	camShake:Start()
 
-	local entity = G.LoadGithubModel and G.LoadGithubModel(MODEL_URL)
+	if G.LoadGithubModel then
+		entity = G.LoadGithubModel(MODEL_URL)
+		if entity then entity.Parent = workspace end
+	end
+
 	if not entity then return end
 
-	for _, obj in ipairs(entity:GetDescendants()) do
-		if obj:IsA("BasePart") then
-			obj.Anchored = true
-			obj.CanCollide = false
-		end
-	end
-	entity.Parent = workspace
-
+	local spawnRoom = currentRooms:FindFirstChild(tostring(plusRoom))
+		or currentRooms:FindFirstChild(tostring(latestRoom.Value))
+	local exitPart = spawnRoom and (spawnRoom:FindFirstChild("RoomExit")
+		or spawnRoom:FindFirstChild("RoomEntrance"))
 	local entityPart = entity.PrimaryPart or entity:FindFirstChildWhichIsA("BasePart")
-	if not entityPart then
+
+	if not entityPart or not exitPart then
 		entity:Destroy()
 		return
 	end
 
-	local minRoom = math.max(1, latestRoom.Value - 7)
-	local roomNumbers = {}
-	for _, r in ipairs(currentRooms:GetChildren()) do
-		local num = tonumber(r.Name)
-		if num and not (num < minRoom) and not (num > latestRoom.Value + 1) then
-			table.insert(roomNumbers, num)
-		end
-	end
-	table.sort(roomNumbers, function(a, b) return a > b end)
-
-	local waypoints = {}
-	for _, num in ipairs(roomNumbers) do
-		local room = currentRooms:FindFirstChild(tostring(num))
-		if room then
-			local exit = room:FindFirstChild("RoomExit")
-			local entrance = room:FindFirstChild("RoomEntrance")
-			if exit then table.insert(waypoints, exit.CFrame + heightOffset) end
-			local nodes = room:FindFirstChild("Nodes")
-			local nodeChildren = nodes and nodes:GetChildren() or {}
-			if #nodeChildren > 0 then
-				for v = #nodeChildren, 1, -1 do
-					local n = nodes:FindFirstChild(tostring(v))
-					if n then table.insert(waypoints, n.CFrame + heightOffset) end
-				end
-			end
-			if entrance then table.insert(waypoints, entrance.CFrame + heightOffset) end
-			if not exit and not entrance and #nodeChildren == 0 then
-				table.insert(waypoints, room:GetBoundingBox() + heightOffset)
-			end
-		end
-	end
-
-	if #waypoints == 0 then
-		entity:Destroy()
-		return
-	end
-
-	if entity:IsA("Model") then
-		entity:PivotTo(waypoints[1])
-	else
-		entityPart.CFrame = waypoints[1]
-	end
-
-	task.wait(3.5)
+	entityPart.CFrame = exitPart.CFrame + Vector3.new(0, 0.6, 0)
+	entityPart.CanCollide = false
+	entityPart.Anchored = true
+	task.wait(4)
 
 	if workspace:FindFirstChild("SeekMovingNewClone") or workspace:FindFirstChild("SeekMoving") then
 		entity:Destroy()
@@ -159,16 +121,18 @@ local function Rebound()
 	if rebmoving then moving.SoundId = rebmoving end
 	moving.Parent = entityPart
 	moving.Volume = 10
-	moving.Looped = true
 	moving:Play()
 
 	local function isBossActive()
 		local room = latestRoom.Value
 		if room == 50 or room == 100 then return true end
-		if workspace:FindFirstChild("SeekMovingNewClone") or workspace:FindFirstChild("SeekMoving") then return true end
-		for _, sound in pairs(repStorage:GetChildren()) do
-			if sound:IsA("Sound") and sound.IsPlaying and (sound.Name:find("Music") or sound.Name == "Shade") then
-				return true
+		if workspace:FindFirstChild("SeekMovingNewClone") then return true end
+		if workspace:FindFirstChild("SeekMoving") then return true end
+		for _, sound in pairs(game.ReplicatedStorage:GetChildren()) do
+			if sound:IsA("Sound") and sound.IsPlaying then
+				if sound.Name:find("Music") or sound.Name == "Shade" then
+					return true
+				end
 			end
 		end
 		return false
@@ -176,26 +140,20 @@ local function Rebound()
 
 	local function canSeeTarget(target, size)
 		if killed == true or isBossActive() then return false end
-		local hrp = target:FindFirstChild("HumanoidRootPart")
-		if not hrp then return false end
 		local origin = entityPart.Position
-		local diff = hrp.Position - origin
-		if diff.Magnitude > size then return false end
-		local rayParams = RaycastParams.new()
-		rayParams.FilterDescendantsInstances = {entity}
-		rayParams.FilterType = Enum.RaycastFilterType.Exclude
-		local result = workspace:Raycast(origin, diff.Unit * size, rayParams)
-		if result and result.Instance and result.Instance:IsDescendantOf(target) then
+		local direction = (target.HumanoidRootPart.Position - origin).unit * size
+		local ray = Ray.new(origin, direction)
+		local hit = workspace:FindPartOnRay(ray, entityPart)
+		if hit and hit:IsDescendantOf(target) then
 			killed = true
 			return true
 		end
 		return false
 	end
 
-	local active = true
 	task.spawn(function()
-		while active and entityPart and entityPart.Parent and entity and entity.Parent do
-			task.wait(0.1)
+		while entityPart and entityPart.Parent and entity and entity.Parent do
+			task.wait(0.25)
 			local v = game.Players.LocalPlayer
 			if v.Character and v.Character:FindFirstChild("HumanoidRootPart") then
 				if canSeeTarget(v.Character, 50) and not v.Character:GetAttribute("Hiding") then
@@ -259,75 +217,73 @@ local function Rebound()
 						jumpscare:Play()
 						game.Debris:AddItem(jumpscare, 10)
 
-						game.TweenService:Create(Static, TweenInfo.new(0.5), {ImageTransparency = 0.8}):Play()
-						game.TweenService:Create(ReboundImg, TweenInfo.new(0.5), {Size = jspos.Size, Position = jspos.Position}):Play()
+						game.TweenService:Create(Static, TweenInfo.new(0.5), {
+							ImageTransparency = 0.8
+						}):Play()
+						game.TweenService:Create(ReboundImg, TweenInfo.new(0.5), {
+							Size = jspos.Size,
+							Position = jspos.Position
+						}):Play()
 						task.spawn(function()
 							task.wait(0.3)
 							Plr.Character:FindFirstChildWhichIsA("Humanoid"):TakeDamage(100)
-							repStorage.GameStats["Player_" .. Plr.Character.Name].Total.DeathCause.Value = "Rebound"
+							local stats = game.ReplicatedStorage.GameStats["Player_" .. Plr.Character.Name]
+							stats.Total.DeathCause.Value = "Rebound"
 							local hints = {
 								"You died to the entity designated as Rebound...",
 								"He could trick you by coming through the next doors in the next few seconds!",
 								"Whenever this happens, do not go forward, stay on your desired hiding spot!"
 							}
-							if repStorage:FindFirstChild("RemotesFolder") then
-								remotesFolder = repStorage:FindFirstChild("RemotesFolder")
+							if ReplicatedStorage:FindFirstChild("RemotesFolder") then
+								remotesFolder = ReplicatedStorage:FindFirstChild("RemotesFolder")
 								firesignal(remotesFolder.DeathHint.OnClientEvent, hints, "Blue")
-							elseif repStorage:FindFirstChild("Bricks") then
-								remotesFolder = repStorage:FindFirstChild("Bricks")
+							elseif ReplicatedStorage:FindFirstChild("Bricks") then
+								remotesFolder = ReplicatedStorage:FindFirstChild("Bricks")
 								firesignal(remotesFolder.DeathHint.OnClientEvent, hints)
 							end
 						end)
 						task.wait(0.5)
-						game.TweenService:Create(Static, TweenInfo.new(1), {ImageTransparency = 1}):Play()
-						game.TweenService:Create(ReboundImg, TweenInfo.new(0.3), {ImageTransparency = 1}):Play()
+						game.TweenService:Create(Static, TweenInfo.new(1), {
+							ImageTransparency = 1
+						}):Play()
+						game.TweenService:Create(ReboundImg, TweenInfo.new(0.3), {
+							ImageTransparency = 1
+						}):Play()
 						task.wait(1)
 						gui:Destroy()
 					end)
 				end
 
 				if entityPart and not ((entityPart.Position - v.Character.HumanoidRootPart.Position).Magnitude > 60) then
+					camShake:Start()
 					camShake:ShakeOnce(14, 9, 0, 2, 1, 6)
 				end
 			end
 		end
 	end)
 
-	for idx = 2, #waypoints do
-		if not entity or not entity.Parent or killed then break end
-		local targetPos = waypoints[idx].Position
-		local startPos = entity:GetPivot().Position
-		local duration = math.max((targetPos - startPos).Magnitude / flySpeed, 0.03)
-		local elapsed = 0
-
-		while elapsed < duration and entity and entity.Parent and not killed do
-			elapsed += runService.Heartbeat:Wait()
-			local alpha = math.clamp(elapsed / duration, 0, 1)
-			local currentPos = startPos:Lerp(targetPos, alpha)
-			local lookCF = CFrame.lookAt(currentPos, targetPos + Vector3.new(0, 0.001, 0))
-			local finalCF = CFrame.new(currentPos) * lookCF.Rotation
-			if entity:IsA("Model") then
-				entity:PivotTo(finalCF)
-			else
-				entityPart.CFrame = finalCF
-			end
+	local minRoom = math.max(1, latestRoom.Value - 7)
+	for i = latestRoom.Value, minRoom, -1 do
+		local room = currentRooms:FindFirstChild(tostring(i))
+		if room and room:FindFirstChild("RoomEntrance") then
+			local abc = room:FindFirstChild("RoomEntrance")
+			local jerk = game.TweenService:Create(
+				entityPart,
+				TweenInfo.new(speed, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+				{CFrame = abc.CFrame + Vector3.new(0, 0.9, 0)}
+			)
+			jerk:Play()
+			jerk.Completed:Wait()
 		end
 	end
 
-	active = false
-	moving:Stop()
 	entityPart.Anchored = false
 	entityPart.CanCollide = false
 	game.Debris:AddItem(entity, 5)
 end
 
 local function SpawnReb()
-	local maxRebounds = 3
-	if G.LoadGithubModel then
-		local preload = G.LoadGithubModel(MODEL_URL)
-		if preload then preload:Destroy() end
-	end
-
+	local maxRebounds = 5
 	local rebarrival = G.LoadGithubAudio(WARN_SND_URL)
 	local arrival = Instance.new("Sound")
 	if rebarrival then arrival.SoundId = rebarrival end
@@ -355,15 +311,19 @@ local function SpawnReb()
 
 	camShake:Start()
 	camShake:ShakeOnce(10, 3, 0.1, 6, 2, 0.5)
-	task.spawn(function() pcall(Rebound) end)
+	pcall(Rebound)
 
 	while maxRebounds ~= 0 do
 		game.ReplicatedStorage.GameData.LatestRoom.Changed:Wait()
 		task.wait(2)
-		task.spawn(function() pcall(Rebound) end)
+		pcall(Rebound)
 		maxRebounds = maxRebounds - 1
 	end
 
 	if getgenv().GrantHardcoreAchievement then
 		getgenv().GrantHardcoreAchievement("Rebound")
 	end
+end
+
+pcall(SpawnReb)
+
