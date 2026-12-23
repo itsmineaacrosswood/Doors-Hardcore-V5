@@ -253,7 +253,6 @@ local function SpawnShocker()
     end)
 end
 
-task.spawn(SpawnShocker)
 
 	task.wait(0.1)
 	if not isPlayerLooking() then
