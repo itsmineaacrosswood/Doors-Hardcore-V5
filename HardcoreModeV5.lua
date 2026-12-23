@@ -38,11 +38,11 @@ task.spawn(function()
     task.wait(4)
     
     caption.TextColor3 = Color3.fromRGB(255, 115, 115)
-    require(game.Players.LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game).caption("Original made by Noonie & Ping", true)
+    require(game.Players.LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game).caption("Made by Noonie (Scripter & Modeler) and Ping (Scripter)", true)
     task.wait(3)
     
     caption.TextColor3 = Color3.fromRGB(164, 255, 156)
-    require(game.Players.LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game).caption("Recreation made by Sunetax (Fix old scripts) and  Francisco1692 (got old scripts)", true)
+    require(game.Players.LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game).caption("Fix version made by Sunetax (Fix old scripts) and  Francisco1692 (got old scripts)", true)
     task.wait(5)
 
     caption.TextColor3 = Color3.fromRGB(164, 255, 156)
