@@ -1,4 +1,4 @@
--- DeerGod Fixed (V5)
+-- DeerGod (V5)
 local G = getgenv()
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -40,8 +40,8 @@ G.LoadGithubAudio = function(url)
 end
 
 local function DeerGod()
-	local flySpeed = 18
-	local heightOffset = Vector3.new(0, 4.5, 0)
+	local flySpeed = 15
+	local heightOffset = Vector3.new(0, 2, 0)
 	local gameData = ReplicatedStorage:WaitForChild("GameData")
 	local latestRoom = gameData:WaitForChild("LatestRoom")
 	local currentRooms = workspace:WaitForChild("CurrentRooms")
@@ -83,46 +83,22 @@ local function DeerGod()
 		camShake:Start()
 	end
 
-	if startRoom then
-		local roomLights, neonParts = {}, {}
-		for _, obj in ipairs(startRoom:GetDescendants()) do
-			if obj:IsA("Light") then
-				table.insert(roomLights, obj)
-			elseif obj:IsA("BasePart") and obj.Material == Enum.Material.Neon then
-				table.insert(neonParts, obj)
-			end
-		end
-
-		task.spawn(function()
-			local toggle = false
-			while startRoom and startRoom.Parent do
-				toggle = not toggle
-				for _, l in ipairs(roomLights) do
-					if l and l.Parent then
-						l.Enabled = (math.random(1, 3) == 1) and not toggle or toggle
-					end
-				end
-				for _, p in ipairs(neonParts) do
-					if p and p.Parent then
-						local on = (math.random(1, 3) == 1) and not toggle or toggle
-						p.Material = on and Enum.Material.Neon or Enum.Material.SmoothPlastic
-					end
-				end
-				task.wait(0.2)
-			end
-		end)
-	end
-
+	local minRoom = math.max(1, latestRoom.Value - 7)
 	local waypoints, roomNumbers = {}, {}
+	local targetRooms = {}
+
 	for _, r in ipairs(currentRooms:GetChildren()) do
 		local num = tonumber(r.Name)
-		if num and not (num > latestRoom.Value + 1) then table.insert(roomNumbers, num) end
+		if num and not (num < minRoom) and not (num > latestRoom.Value + 1) then
+			table.insert(roomNumbers, num)
+		end
 	end
 	table.sort(roomNumbers)
 
 	for _, num in ipairs(roomNumbers) do
 		local room = currentRooms:FindFirstChild(tostring(num))
 		if room then
+			table.insert(targetRooms, room)
 			local nodes = room:FindFirstChild("Nodes")
 			local nodeChildren = nodes and nodes:GetChildren() or {}
 			if #nodeChildren > 0 then
@@ -140,11 +116,81 @@ local function DeerGod()
 		end
 	end
 
+	local breakableLights = {}
+	for _, room in ipairs(targetRooms) do
+		for _, obj in ipairs(room:GetDescendants()) do
+			if obj:IsA("Light") or obj:IsA("Beam") or obj:IsA("ParticleEmitter") or obj:IsA("SurfaceGui") or obj:IsA("BillboardGui") then
+				local parentPart = obj:FindFirstAncestorWhichIsA("BasePart")
+				if parentPart then
+					table.insert(breakableLights, {inst = obj, part = parentPart, kind = "toggle", broken = false})
+				end
+			elseif obj:IsA("BasePart") and (obj.Material == Enum.Material.Neon or obj.Name:lower():find("bulb") or obj.Name:lower():find("neon")) then
+				table.insert(breakableLights, {inst = obj, part = obj, kind = "part", broken = false})
+			end
+		end
+	end
+
+	if startRoom then
+		task.spawn(function()
+			while startRoom and startRoom.Parent do
+				local anyAlive = false
+				for _, item in ipairs(breakableLights) do
+					if not item.broken and item.inst and item.inst.Parent and item.inst:IsDescendantOf(startRoom) then
+						anyAlive = true
+						if item.kind == "toggle" and item.inst:IsA("Light") and math.random(1, 2) == 1 then
+							item.inst.Enabled = not item.inst.Enabled
+						elseif item.kind == "part" and math.random(1, 2) == 1 then
+							item.inst.Material = (item.inst.Material == Enum.Material.Neon) and Enum.Material.SmoothPlastic or Enum.Material.Neon
+						end
+					end
+				end
+				if not anyAlive then break end
+				task.wait(0.1)
+			end
+		end)
+	end
+
 	if #waypoints > 0 then
 		if entity:IsA("Model") then entity:PivotTo(waypoints[1]) else entityPart.CFrame = waypoints[1] end
 	end
 
 	local killed, active = false, true
+	local lastShatterSound = 0
+
+	local function smashNearbyLights()
+		local pos = entityPart.Position
+		local didSmash = false
+		for _, item in ipairs(breakableLights) do
+			if not item.broken and item.part and item.part.Parent then
+				if not ((item.part.Position - pos).Magnitude > 22) then
+					item.broken = true
+					didSmash = true
+					if item.kind == "toggle" then
+						if item.inst and item.inst.Parent then
+							item.inst.Enabled = false
+						end
+					elseif item.kind == "part" then
+						if item.inst and item.inst.Parent then
+							item.inst.Material = Enum.Material.SmoothPlastic
+							item.inst.Color = Color3.fromRGB(35, 35, 40)
+						end
+					end
+				end
+			end
+		end
+
+		if didSmash and (tick() - lastShatterSound) > 0.35 then
+			lastShatterSound = tick()
+			local shatter = Instance.new("Sound")
+			shatter.SoundId = "rbxassetid://9114221580"
+			shatter.Volume = 1.6
+			shatter.PlaybackSpeed = math.random(90, 115) / 100
+			shatter.Parent = entityPart
+			shatter:Play()
+			game:GetService("Debris"):AddItem(shatter, 2)
+		end
+	end
+
 	local function canSeeTarget(target, range)
 		if killed then return false end
 		local hrp = target:FindFirstChild("HumanoidRootPart")
@@ -166,7 +212,8 @@ local function DeerGod()
 	task.wait(1)
 	task.spawn(function()
 		while active and entity and entity.Parent do
-			task.wait(0.1)
+			task.wait(0.08)
+			smashNearbyLights()
 			local char = player.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			if char and hum and hum.Health > 0 and canSeeTarget(char, 50) and not char:GetAttribute("Hiding") then
