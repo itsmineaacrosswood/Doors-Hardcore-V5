@@ -1,5 +1,6 @@
--- Lights
+-- Ligths
 local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 
@@ -9,6 +10,7 @@ local BEAM_COLOR = Color3.fromRGB(255, 255, 127)
 local roomConnections = {}
 local roomShafts = {}
 local roomPropConns = {}
+local activeRoomKeys = {}
 
 local function isInsideBigChandelier(inst)
 	local curr = inst
@@ -178,6 +180,7 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 end
 
 local function applyHardcoreFixture(fixture, roomKey)
+	if not activeRoomKeys[roomKey] then return end
 	if not fixture or not fixture.Parent then return end
 	if fixture.Name:lower() == "light_fixtures" then return end
 	if isInsideBigChandelier(fixture) then return end
@@ -222,35 +225,47 @@ local function applyHardcoreFixture(fixture, roomKey)
 	buildExactHardcoreLight(targetNeon, fixture, roomKey)
 end
 
-local function cleanupOldRooms(currentRoomNum)
-	for roomKey, objs in pairs(roomShafts) do
-		local rNum = tonumber(roomKey)
-		if rNum and not (currentRoomNum - rNum < 2) then
-			for _, obj in ipairs(objs) do
-				if obj and obj.Parent then obj:Destroy() end
-			end
-			roomShafts[roomKey] = nil
-			if roomPropConns[roomKey] then
-				for _, c in ipairs(roomPropConns[roomKey]) do
-					if c then c:Disconnect() end
-				end
-				roomPropConns[roomKey] = nil
-			end
-			if roomConnections[roomKey] then
-				roomConnections[roomKey]:Disconnect()
-				roomConnections[roomKey] = nil
+local function unloadRoom(roomKey)
+	activeRoomKeys[roomKey] = nil
+	if roomShafts[roomKey] then
+		for _, obj in ipairs(roomShafts[roomKey]) do
+			if obj and obj.Parent then obj:Destroy() end
+		end
+		roomShafts[roomKey] = nil
+	end
+	if roomPropConns[roomKey] then
+		for _, c in ipairs(roomPropConns[roomKey]) do
+			if c then c:Disconnect() end
+		end
+		roomPropConns[roomKey] = nil
+	end
+	if roomConnections[roomKey] then
+		roomConnections[roomKey]:Disconnect()
+		roomConnections[roomKey] = nil
+	end
+
+	local room = CurrentRooms:FindFirstChild(roomKey)
+	if room then
+		for _, desc in ipairs(room:GetDescendants()) do
+			if desc:GetAttribute("CustomWallGlow") then
+				desc:SetAttribute("CustomWallGlow", nil)
 			end
 		end
 	end
 end
 
-local function scanRoom(room)
-	if room.Name == "50" or room.Name == "100" then return end
-	if room:GetAttribute("DarkRoom") or room:GetAttribute("IsDark") then return end
+local function activateRoom(room)
+	if not room or not room.Parent then return end
 	local roomKey = room.Name
+	if activeRoomKeys[roomKey] then return end
+	if roomKey == "50" or roomKey == "100" then return end
+	if room:GetAttribute("DarkRoom") or room:GetAttribute("IsDark") then return end
+
+	activeRoomKeys[roomKey] = true
 	local descs = room:GetDescendants()
 	task.spawn(function()
 		for i, desc in ipairs(descs) do
+			if not activeRoomKeys[roomKey] then break end
 			if isSmallLightFixture(desc) then
 				task.defer(applyHardcoreFixture, desc, roomKey)
 			end
@@ -262,28 +277,81 @@ local function scanRoom(room)
 		roomConnections[roomKey]:Disconnect()
 	end
 	roomConnections[roomKey] = room.DescendantAdded:Connect(function(desc)
-		if isSmallLightFixture(desc) then
+		if activeRoomKeys[roomKey] and isSmallLightFixture(desc) then
 			task.wait(0.2)
 			applyHardcoreFixture(desc, roomKey)
 		end
 	end)
 end
 
-for _, room in ipairs(CurrentRooms:GetChildren()) do
-	scanRoom(room)
+local function getPlayerCurrentRoomNumber()
+	local gameData = ReplicatedStorage:FindFirstChild("GameData")
+	local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
+	local fallbackNum = latestRoom and latestRoom.Value or 0
+
+	local plr = Players.LocalPlayer
+	local char = plr and plr.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return fallbackNum end
+
+	local bestRoom = nil
+	local bestDist = math.huge
+	for _, r in ipairs(CurrentRooms:GetChildren()) do
+		local rNum = tonumber(r.Name)
+		if rNum then
+			local ok, cf, size = pcall(function() return r:GetBoundingBox() end)
+			if ok and cf and size then
+				local rel = cf:PointToObjectSpace(hrp.Position)
+				local half = size * 0.5 + Vector3.new(3, 6, 3)
+				if math.abs(rel.X) <= half.X and math.abs(rel.Y) <= half.Y and math.abs(rel.Z) <= half.Z then
+					local d = (cf.Position - hrp.Position).Magnitude
+					if d < bestDist then
+						bestDist = d
+						bestRoom = rNum
+					end
+				end
+			end
+		end
+	end
+
+	return bestRoom or fallbackNum
 end
+
+local lastCenterRoom = -999
+local function updateSurroundingRooms(force)
+	local center = getPlayerCurrentRoomNumber()
+	if not force and center == lastCenterRoom then return end
+	lastCenterRoom = center
+
+	local keepSet = {
+		[tostring(center - 1)] = true,
+		[tostring(center)] = true,
+		[tostring(center + 1)] = true
+	}
+
+	for roomKey, _ in pairs(activeRoomKeys) do
+		if not keepSet[roomKey] then
+			unloadRoom(roomKey)
+		end
+	end
+
+	for key, _ in pairs(keepSet) do
+		local room = CurrentRooms:FindFirstChild(key)
+		if room and not activeRoomKeys[key] then
+			activateRoom(room)
+		end
+	end
+end
+
+updateSurroundingRooms(true)
 
 CurrentRooms.ChildAdded:Connect(function(room)
-	task.wait(0.25)
-	scanRoom(room)
-	local num = tonumber(room.Name)
-	if num then cleanupOldRooms(num) end
+	task.wait(0.2)
+	updateSurroundingRooms(true)
 end)
 
-local gameData = ReplicatedStorage:FindFirstChild("GameData")
-local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
-if latestRoom then
-	latestRoom.Changed:Connect(function(val)
-		cleanupOldRooms(val)
-	end)
-end
+task.spawn(function()
+	while task.wait(0.35) do
+		updateSurroundingRooms(false)
+	end
+end)
