@@ -254,3 +254,7 @@ local function SpawnShocker()
 end
 
 task.spawn(SpawnShocker)
+
+	if getgenv().GrantHardcoreAchievement then
+		getgenv().GrantHardcoreAchievement("Shocker")
+end
