@@ -1,4 +1,4 @@
--- Sprint (for pc and mobile)
+-- Sprint (for pc & mobile)
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -6,6 +6,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Plr = Players.LocalPlayer
 local PlayerGui = Plr:WaitForChild("PlayerGui")
+
+if PlayerGui:FindFirstChild("StaminaGui") then
+	PlayerGui.StaminaGui:Destroy()
+end
+if PlayerGui:FindFirstChild("erm") then
+	PlayerGui.erm:Destroy()
+end
 
 local StaminaGui = Instance.new("ScreenGui")
 StaminaGui.Name = "StaminaGui"
@@ -77,7 +84,6 @@ local UICorner_3 = Instance.new("UICorner")
 UICorner_3.CornerRadius = UDim.new(0.25, 0)
 UICorner_3.Parent = Fill
 
--- Большая круглая кнопка SPRINT слева от кнопки приседания
 local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
 local mobileHolding = false
 local MobileBtn, BtnStroke
@@ -134,50 +140,63 @@ Vignette.Image = "rbxassetid://190596490"
 Vignette.ImageColor3 = Color3.fromRGB(0, 0, 0)
 Vignette.ImageTransparency = 1
 
--- Variables
 local Char = Plr.Character or Plr.CharacterAdded:Wait()
 local Hum = Char:WaitForChild("Humanoid")
 
-Plr.CharacterAdded:Connect(function(newChar)
-	Char = newChar
-	Hum = newChar:WaitForChild("Humanoid")
-end)
-
 local stamina, staminaMax = 100, 100
-local sprintTime = math.max(7 - 1, 1)
+local sprintTime = 6
 local cooldown = false
 local isSprinting = false
 local activeLoop = false
+local applyingSpeed = false
 
 local MainGame = nil
 pcall(function()
 	MainGame = require(PlayerGui:WaitForChild("MainUI"):WaitForChild("Initiator"):WaitForChild("Main_Game"))
 end)
 
-local function isCrouching()
-	return MainGame and MainGame.crouching or false
+local function getTargetSpeed()
+	local crouching = MainGame and MainGame.crouching or false
+	local chasing = MainGame and MainGame.chase or false
+	if chasing then
+		return crouching and 15 or 22
+	elseif crouching then
+		return 8
+	else
+		return isSprinting and 20 or 12
+	end
 end
 
-local function isChasing()
-	return MainGame and MainGame.chase or false
+local function enforceWalkSpeed()
+	if applyingSpeed or not Hum or not Hum.Parent then return end
+	local target = getTargetSpeed()
+	if Hum.WalkSpeed ~= target then
+		applyingSpeed = true
+		Hum.WalkSpeed = target
+		applyingSpeed = false
+	end
 end
 
--- Setup WalkSpeed hook
-if hookmetamethod and newcclosure then
-	local nIdx
-	nIdx = hookmetamethod(game, "__newindex", newcclosure(function(t, k, v)
-		if t == Hum and k == "WalkSpeed" then
-			if isChasing() then
-				v = isCrouching() and 15 or 22
-			elseif isCrouching() then
-				v = 8
-			else
-				v = isSprinting and 20 or 12
-			end
-		end
-		return nIdx(t, k, v)
-	end))
+local function bindHumanoid(h)
+	Hum = h
+	Hum:GetPropertyChangedSignal("WalkSpeed"):Connect(enforceWalkSpeed)
+	enforceWalkSpeed()
 end
+
+bindHumanoid(Hum)
+
+Plr.CharacterAdded:Connect(function(newChar)
+	Char = newChar
+	local newHum = newChar:WaitForChild("Humanoid")
+	bindHumanoid(newHum)
+end)
+
+task.spawn(function()
+	while StaminaGui and StaminaGui.Parent do
+		enforceWalkSpeed()
+		task.wait(0.1)
+	end
+end)
 
 local function isHoldingSprint()
 	return UIS:IsKeyDown(Enum.KeyCode.Q) or mobileHolding
@@ -186,7 +205,8 @@ end
 local zerostamtween = TweenService:Create(Vignette, TweenInfo.new(12), {ImageTransparency = 0})
 
 local function startSprint()
-	if activeLoop or cooldown or isCrouching() or stamina <= 0 then
+	local crouching = MainGame and MainGame.crouching or false
+	if activeLoop or cooldown or crouching or not (stamina > 0) then
 		return
 	end
 	activeLoop = true
@@ -198,17 +218,16 @@ local function startSprint()
 		MobileBtn.TextColor3 = Color3.fromRGB(25, 20, 18)
 	end
 
-	Hum:SetAttribute("SpeedBoost", 4)
-	Hum.WalkSpeed = 20
+	if Hum then Hum:SetAttribute("SpeedBoost", 4) end
+	enforceWalkSpeed()
 	zerostamtween:Play()
 
-	while isHoldingSprint() and stamina > 0 and not isCrouching() do
+	while isHoldingSprint() and stamina > 0 and not (MainGame and MainGame.crouching) do
 		stamina = math.max(stamina - 1, 0)
 		Fill.Size = UDim2.new(stamina / staminaMax, 0, 1, 0)
 		task.wait(sprintTime / 100)
 	end
 
-	-- Reset
 	zerostamtween:Pause()
 	isSprinting = false
 
@@ -218,9 +237,9 @@ local function startSprint()
 		MobileBtn.TextColor3 = Color3.fromRGB(255, 222, 189)
 	end
 
-	Hum:SetAttribute("SpeedBoost", 0)
+	if Hum then Hum:SetAttribute("SpeedBoost", 0) end
 	TweenService:Create(Vignette, TweenInfo.new(1), {ImageTransparency = 1}):Play()
-	Hum.WalkSpeed = 12
+	enforceWalkSpeed()
 
 	if stamina == 0 then
 		pcall(function()
@@ -283,5 +302,5 @@ if MobileBtn then
 	end)
 end
 
-Hum:SetAttribute("SpeedBoost", 0)
-Hum.WalkSpeed = 12
+if Hum then Hum:SetAttribute("SpeedBoost", 0) end
+enforceWalkSpeed()
