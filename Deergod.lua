@@ -44,3 +44,7 @@ end
 end
 
 task.spawn(function() pcall(DeerGod) end)
+
+	if getgenv().GrantHardcoreAchievement then
+		getgenv().GrantHardcoreAchievement("DeerGod")
+end
