@@ -1,3 +1,4 @@
+-- Ripper (V5)
 local G = getgenv()
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -56,9 +57,8 @@ G.LoadGithubAudio = function(url)
 	end
 
 	local okReq, response = pcall(request, {
-		Url = url .. "?t=" .. math.random(1, 100000),
-		Method = "GET",
-		Headers = { ["Accept"] = "audio/mpeg, audio/ogg, application/octet-stream" }
+		Url = url,
+		Method = "GET"
 	})
 	if not okReq or not response or response.StatusCode ~= 200 or not response.Body or #response.Body < 100 then
 		return nil
@@ -190,10 +190,11 @@ local function SPAWNHORROR()
 	slam.Volume = 10
 	slam.SoundId = "rbxassetid://1837829565"
 
+	local minRoom = math.max(1, latestRoom.Value - 7)
 	local waypoints, roomNumbers = {}, {}
 	for _, r in ipairs(currentRooms:GetChildren()) do
 		local num = tonumber(r.Name)
-		if num and not (num > latestRoom.Value) then
+		if num and not (num < minRoom) and not (num > latestRoom.Value) then
 			table.insert(roomNumbers, num)
 		end
 	end
