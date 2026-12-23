@@ -1,12 +1,16 @@
 -- Lights
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 
 local GLOW_COLOR = Color3.fromRGB(240, 210, 165)
 local WARM_LIGHT_COLOR = Color3.fromRGB(250, 210, 155)
 local TOP_HALO_COLOR = Color3.fromRGB(245, 195, 140)
 local BEAM_COLOR = Color3.fromRGB(250, 215, 135)
+
+local roomConnections = {}
+local roomShafts = {}
 
 local function isInsideBigChandelier(inst)
 	local curr = inst
@@ -75,7 +79,15 @@ local function getFloorDropDistance(part, fixture)
 	return 6.8
 end
 
-local function makeBeamLayer(parent, att0, att1, width, topPoint, midPoint, topAlpha, midAlpha)
+local function trackShaftObj(roomKey, obj)
+	if not roomKey then return end
+	if not roomShafts[roomKey] then
+		roomShafts[roomKey] = {}
+	end
+	table.insert(roomShafts[roomKey], obj)
+end
+
+local function makeBeamLayer(parent, att0, att1, width, topPoint, midPoint, topAlpha, midAlpha, roomKey)
 	local beam = Instance.new("Beam")
 	beam.Name = "LightShaft"
 	beam.Attachment0 = att0
@@ -95,20 +107,23 @@ local function makeBeamLayer(parent, att0, att1, width, topPoint, midPoint, topA
 		NumberSequenceKeypoint.new(1, 1)
 	})
 	beam.Parent = parent
+	trackShaftObj(roomKey, beam)
 end
 
-local function createLightShaft(part, fixture)
+local function createLightShaft(part, fixture, roomKey)
 	local dropLength = getFloorDropDistance(part, fixture)
 
 	local att0 = Instance.new("Attachment")
 	att0.Name = "BeamTop"
 	att0.Parent = part
 	att0.WorldPosition = part.Position + Vector3.new(0, 0.04, 0)
+	trackShaftObj(roomKey, att0)
 
 	local att1 = Instance.new("Attachment")
 	att1.Name = "BeamBottom"
 	att1.Parent = part
 	att1.WorldPosition = part.Position + Vector3.new(0, -dropLength, 0)
+	trackShaftObj(roomKey, att1)
 
 	if (att1.Position - att0.Position).Magnitude < 0.5 then
 		att0.Position = Vector3.new(0, 0.04, 0)
@@ -131,7 +146,7 @@ local function createLightShaft(part, fixture)
 		local midPoint = math.min(0.68, topPoint + 0.35)
 		local topAlpha = baseTopAlpha + (spanTopAlpha * (t ^ 0.7))
 		local midAlpha = baseMidAlpha + (spanMidAlpha * (t ^ 0.7))
-		makeBeamLayer(part, att0, att1, width, topPoint, midPoint, topAlpha, midAlpha)
+		makeBeamLayer(part, att0, att1, width, topPoint, midPoint, topAlpha, midAlpha, roomKey)
 	end
 
 	local dustHeight = math.max(2.0, dropLength - 0.3)
@@ -145,6 +160,7 @@ local function createLightShaft(part, fixture)
 	dustHolder.CanQuery = false
 	dustHolder.Transparency = 1
 	dustHolder.Parent = part
+	trackShaftObj(roomKey, dustHolder)
 
 	local dust = Instance.new("ParticleEmitter")
 	dust.Name = "LightDust"
@@ -164,12 +180,12 @@ local function createLightShaft(part, fixture)
 	})
 	dust.Lifetime = NumberRange.new(3.0, 5.5)
 	dust.Rate = 14
-	dust.Speed = NumberRange.new(0.08, 0.25)
+	dust.Speed = NumberRange.new(0.08, 0.22)
 	dust.SpreadAngle = Vector2.new(180, 180)
 	dust.Parent = dustHolder
 end
 
-local function applyWallLightEffect(fixture)
+local function applyWallLightEffect(fixture, roomKey)
 	if not fixture or not fixture.Parent then return end
 	if isInsideBigChandelier(fixture) then return end
 	if fixture:GetAttribute("CustomWallGlow") then return end
@@ -197,7 +213,7 @@ local function applyWallLightEffect(fixture)
 	if #neonParts == 0 then return end
 
 	for _, bulb in ipairs(neonParts) do
-		createLightShaft(bulb, fixture)
+		createLightShaft(bulb, fixture, roomKey)
 	end
 
 	local mainPart = fixtureBase or neonParts[1]
@@ -209,11 +225,13 @@ local function applyWallLightEffect(fixture)
 	haloLight.Range = 6.0
 	haloLight.Shadows = false
 	haloLight.Parent = mainPart
+	trackShaftObj(roomKey, haloLight)
 
 	local downHolder = Instance.new("Attachment")
 	downHolder.Name = "SoftDownBeam"
 	downHolder.Position = Vector3.new(0, -0.2, 0)
 	downHolder.Parent = mainPart
+	trackShaftObj(roomKey, downHolder)
 
 	local spot = Instance.new("SpotLight")
 	spot.Color = WARM_LIGHT_COLOR
@@ -225,17 +243,39 @@ local function applyWallLightEffect(fixture)
 	spot.Parent = downHolder
 end
 
+local function cleanupOldRooms(currentRoomNum)
+	for roomKey, objs in pairs(roomShafts) do
+		local rNum = tonumber(roomKey)
+		if rNum and (currentRoomNum - rNum) >= 3 then
+			for _, obj in ipairs(objs) do
+				if obj and obj.Parent then
+					obj:Destroy()
+				end
+			end
+			roomShafts[roomKey] = nil
+			if roomConnections[roomKey] then
+				roomConnections[roomKey]:Disconnect()
+				roomConnections[roomKey] = nil
+			end
+		end
+	end
+end
+
 local function scanRoom(room)
+	local roomKey = room.Name
 	for _, desc in ipairs(room:GetDescendants()) do
 		if isSmallLightFixture(desc) then
-			task.defer(applyWallLightEffect, desc)
+			task.defer(applyWallLightEffect, desc, roomKey)
 		end
 	end
 
-	room.DescendantAdded:Connect(function(desc)
+	if roomConnections[roomKey] then
+		roomConnections[roomKey]:Disconnect()
+	end
+	roomConnections[roomKey] = room.DescendantAdded:Connect(function(desc)
 		if isSmallLightFixture(desc) then
 			task.wait(0.1)
-			applyWallLightEffect(desc)
+			applyWallLightEffect(desc, roomKey)
 		end
 	end)
 end
@@ -247,4 +287,16 @@ end
 CurrentRooms.ChildAdded:Connect(function(room)
 	task.wait(0.2)
 	scanRoom(room)
+	local num = tonumber(room.Name)
+	if num then
+		cleanupOldRooms(num)
+	end
 end)
+
+local gameData = ReplicatedStorage:FindFirstChild("GameData")
+local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
+if latestRoom then
+	latestRoom.Changed:Connect(function(val)
+		cleanupOldRooms(val)
+	end)
+end
