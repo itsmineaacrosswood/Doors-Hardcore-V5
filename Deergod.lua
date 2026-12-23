@@ -254,9 +254,13 @@ local function DeerGod()
 	end
 
 	active = false
-	local sinkStart = entity:GetPivot()
+	if getgenv().GrantHardcoreAchievement then
+		getgenv().GrantHardcoreAchievement("DeerGod")
+	end
+
+	local sinkStart = entity and entity.Parent and entity:GetPivot()
 	local sinkTime = 0
-	while sinkTime < 1.5 and entity and entity.Parent do
+	while sinkStart and sinkTime < 1.5 and entity and entity.Parent do
 		sinkTime += RunService.Heartbeat:Wait()
 		local sinkCF = sinkStart * CFrame.new(0, -80 * math.clamp(sinkTime / 1.5, 0, 1), 0)
 		if entity:IsA("Model") then entity:PivotTo(sinkCF) else entityPart.CFrame = sinkCF end
@@ -264,11 +268,6 @@ local function DeerGod()
 
 	if entity then entity:Destroy() end
 	if chaseMusic then chaseMusic:Destroy() end
-
-	task.wait(2)
-	if getgenv().GrantHardcoreAchievement then
-		getgenv().GrantHardcoreAchievement("DeerGod")
-	end
 end
 
 task.spawn(DeerGod)
