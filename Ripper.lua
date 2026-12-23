@@ -399,7 +399,7 @@ end
 
 task.spawn(function() pcall(SPAWNHORROR) end)
 
-	if not breakMove and entity and entity.Parent then
+		if not breakMove and entity and entity.Parent then
 		if camShake and cameraShaker then camShake:Shake(cameraShaker.Presets.Explosion) end
 		local lastR = currentRooms:FindFirstChild(tostring(latestRoom.Value))
 		if lastR and lastR:FindFirstChild("Door") then
@@ -416,3 +416,6 @@ task.spawn(function() pcall(SPAWNHORROR) end)
 
 		game:GetService("Debris"):AddItem(entity, 5)
 	end
+end
+
+task.spawn(function() pcall(SPAWNHORROR) end)
