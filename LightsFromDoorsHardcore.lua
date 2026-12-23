@@ -1,32 +1,21 @@
 -- Lights
 local Workspace = game:GetService("Workspace")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CurrentRooms = Workspace:WaitForChild("CurrentRooms")
 
 local GLOW_COLOR = Color3.fromRGB(235, 167, 98)
 local BEAM_COLOR = Color3.fromRGB(255, 255, 127)
-local SPOT_COLOR = Color3.fromRGB(255, 176, 139)
-local POINT_COLOR = Color3.fromRGB(255, 182, 148)
 
 local roomConnections = {}
 local roomShafts = {}
+local roomPropConns = {}
 
 local function isInsideBigChandelier(inst)
 	local curr = inst
 	while curr and curr ~= Workspace do
 		local n = curr.Name:lower()
 		if n:find("chandelier") or n:find("grand") or n:find("lobby") then
-			if curr:IsA("Model") then
-				local ok, _, size = pcall(function()
-					return curr:GetBoundingBox()
-				end)
-				if not ok or not size or size.X > 4.5 or size.Z > 4.5 or size.Y > 5.0 then
-					return true
-				end
-			else
-				return true
-			end
+			return true
 		end
 		curr = curr.Parent
 	end
@@ -39,7 +28,7 @@ local function isSmallLightFixture(model)
 	if name == "light_fixtures" or name == "assets" then return false end
 	if isInsideBigChandelier(model) then return false end
 
-	local isMatch = name:find("lightstand") or name:find("light") or name:find("lamp") or name:find("sconce") or name:find("fixture") or name:find("chandelier")
+	local isMatch = name:find("lightstand") or name:find("light") or name:find("lamp") or name:find("sconce") or name:find("fixture")
 	if not isMatch then return false end
 
 	local ok, _, size = pcall(function()
@@ -77,6 +66,14 @@ local function trackShaftObj(roomKey, obj)
 	table.insert(roomShafts[roomKey], obj)
 end
 
+local function trackPropConn(roomKey, conn)
+	if not roomKey then return end
+	if not roomPropConns[roomKey] then
+		roomPropConns[roomKey] = {}
+	end
+	table.insert(roomPropConns[roomKey], conn)
+end
+
 local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 	local attTop = Instance.new("Attachment")
 	attTop.Name = "atachm"
@@ -101,7 +98,7 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 	mainBeam.LightEmission = 1
 	mainBeam.LightInfluence = 0
 	mainBeam.FaceCamera = true
-	mainBeam.Segments = 14
+	mainBeam.Segments = 8
 	mainBeam.Width0 = 5.8
 	mainBeam.Width1 = 3.0
 	mainBeam.Transparency = NumberSequence.new({
@@ -124,7 +121,7 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 	haloParticle.Texture = "rbxassetid://134531489"
 	haloParticle.Color = ColorSequence.new(BEAM_COLOR)
 	haloParticle.LightEmission = 0.85
-	haloParticle.Rate = 20
+	haloParticle.Rate = 8
 	haloParticle.Speed = NumberRange.new(0, 0)
 	haloParticle.Lifetime = NumberRange.new(0.5, 0.5)
 	haloParticle.LockedToPart = true
@@ -140,64 +137,9 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 	})
 	haloParticle.Parent = haloAtt
 
-	local centerAtt = Instance.new("Attachment")
-	centerAtt.Name = "CenterAttach"
-	centerAtt.Parent = neonPart
-	centerAtt.WorldPosition = neonPart.Position + Vector3.new(0, -0.54, 0)
-	trackShaftObj(roomKey, centerAtt)
-
-	local spot = Instance.new("SpotLight")
-	spot.Name = "HardcoreCustomSpot"
-	spot.Color = SPOT_COLOR
-	spot.Brightness = 0.35
-	spot.Range = 36
-	spot.Angle = 90
-	spot.Face = Enum.NormalId.Bottom
-	spot.Shadows = false
-	spot.Parent = centerAtt
-
-	local pLight = Instance.new("PointLight")
-	pLight.Name = "HardcoreCustomPoint"
-	pLight.Color = POINT_COLOR
-	pLight.Brightness = 0.15
-	pLight.Range = 20
-	pLight.Shadows = false
-	pLight.Parent = centerAtt
-
-	local dustPart = Instance.new("Part")
-	dustPart.Name = "Dust"
-	dustPart.Size = Vector3.new(3.2, 9.5, 2.0)
-	dustPart.CFrame = CFrame.new(neonPart.Position + Vector3.new(0, -4.5, 0))
-	dustPart.Anchored = true
-	dustPart.CanCollide = false
-	dustPart.CanTouch = false
-	dustPart.CanQuery = false
-	dustPart.Transparency = 1
-	dustPart.Parent = fixture
-	trackShaftObj(roomKey, dustPart)
-
-	local dust = Instance.new("ParticleEmitter")
-	dust.Texture = "rbxassetid://173642823"
-	dust.Color = ColorSequence.new(BEAM_COLOR)
-	dust.LightEmission = 1
-	dust.Rate = 0.6
-	dust.Speed = NumberRange.new(0, 0)
-	dust.Lifetime = NumberRange.new(5, 5)
-	dust.Size = NumberSequence.new(4.5)
-	dust.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.05, 0),
-		NumberSequenceKeypoint.new(0.93, 0),
-		NumberSequenceKeypoint.new(1, 1)
-	})
-	dust.Parent = dustPart
-
 	local function setShaftVisible(state)
 		if mainBeam and mainBeam.Parent then mainBeam.Enabled = state end
 		if haloParticle and haloParticle.Parent then haloParticle.Enabled = state end
-		if spot and spot.Parent then spot.Enabled = state end
-		if pLight and pLight.Parent then pLight.Enabled = state end
-		if dust and dust.Parent then dust.Enabled = state end
 	end
 
 	local function refreshState()
@@ -209,67 +151,28 @@ local function buildExactHardcoreLight(neonPart, fixture, roomKey)
 		setShaftVisible(alive)
 	end
 
-	local lockingFixtureColor = false
-	local function keepFixtureOriginalColor(part)
-		if lockingFixtureColor or not part or not part.Parent then return end
-		if part.Color ~= GLOW_COLOR then
-			lockingFixtureColor = true
-			part.Color = GLOW_COLOR
-			lockingFixtureColor = false
-		end
-	end
-
+	local lastAppliedColor = nil
 	local function syncBeamColorsOnly(newCol)
 		if isColorBroken(newCol) then
 			setShaftVisible(false)
 			return
 		end
-		if mainBeam and mainBeam.Parent then
-			mainBeam.Color = ColorSequence.new(newCol)
-		end
-		if haloParticle and haloParticle.Parent then
-			haloParticle.Color = ColorSequence.new(newCol)
-		end
-		if spot and spot.Parent then
-			spot.Color = newCol
-		end
-		if pLight and pLight.Parent then
-			pLight.Color = newCol
-		end
-		if dust and dust.Parent then
-			dust.Color = ColorSequence.new(newCol)
-		end
-		refreshState()
+		if lastAppliedColor == newCol then return end
+		lastAppliedColor = newCol
+
+		if mainBeam and mainBeam.Parent then mainBeam.Color = ColorSequence.new(newCol) end
+		if haloParticle and haloParticle.Parent then haloParticle.Color = ColorSequence.new(newCol) end
 	end
 
-	neonPart:GetPropertyChangedSignal("Material"):Connect(refreshState)
-	neonPart:GetPropertyChangedSignal("Transparency"):Connect(refreshState)
-	neonPart:GetPropertyChangedSignal("Color"):Connect(function()
-		local col = neonPart.Color
-		if col ~= GLOW_COLOR then
-			syncBeamColorsOnly(col)
-			keepFixtureOriginalColor(neonPart)
-		end
-	end)
-
-	local fixturePart = fixture:FindFirstChild("LightFixture", true)
-	if fixturePart and fixturePart:IsA("BasePart") then
-		fixturePart.Color = GLOW_COLOR
-		fixturePart:GetPropertyChangedSignal("Color"):Connect(function()
-			local col = fixturePart.Color
-			if col ~= GLOW_COLOR then
-				syncBeamColorsOnly(col)
-				keepFixtureOriginalColor(fixturePart)
-			end
-		end)
-	end
+	trackPropConn(roomKey, neonPart:GetPropertyChangedSignal("Material"):Connect(refreshState))
+	trackPropConn(roomKey, neonPart:GetPropertyChangedSignal("Transparency"):Connect(refreshState))
 
 	for _, obj in ipairs(fixture:GetDescendants()) do
-		if obj:IsA("Light") and obj.Name ~= "HardcoreCustomSpot" and obj.Name ~= "HardcoreCustomPoint" then
-			obj:GetPropertyChangedSignal("Color"):Connect(function()
+		if obj:IsA("Light") then
+			trackPropConn(roomKey, obj:GetPropertyChangedSignal("Color"):Connect(function()
 				syncBeamColorsOnly(obj.Color)
-			end)
-			obj:GetPropertyChangedSignal("Enabled"):Connect(refreshState)
+			end))
+			trackPropConn(roomKey, obj:GetPropertyChangedSignal("Enabled"):Connect(refreshState))
 		end
 	end
 end
@@ -284,7 +187,7 @@ local function applyHardcoreFixture(fixture, roomKey)
 	while room and room.Parent ~= CurrentRooms do
 		room = room.Parent
 	end
-	if room and (room:GetAttribute("DarkRoom") or room:GetAttribute("IsDark")) then
+	if room and (room.Name == "50" or room.Name == "100" or room:GetAttribute("DarkRoom") or room:GetAttribute("IsDark")) then
 		return
 	end
 
@@ -322,13 +225,17 @@ end
 local function cleanupOldRooms(currentRoomNum)
 	for roomKey, objs in pairs(roomShafts) do
 		local rNum = tonumber(roomKey)
-		if rNum and not (currentRoomNum - rNum < 6) then
+		if rNum and not (currentRoomNum - rNum < 2) then
 			for _, obj in ipairs(objs) do
-				if obj and obj.Parent then
-					obj:Destroy()
-				end
+				if obj and obj.Parent then obj:Destroy() end
 			end
 			roomShafts[roomKey] = nil
+			if roomPropConns[roomKey] then
+				for _, c in ipairs(roomPropConns[roomKey]) do
+					if c then c:Disconnect() end
+				end
+				roomPropConns[roomKey] = nil
+			end
 			if roomConnections[roomKey] then
 				roomConnections[roomKey]:Disconnect()
 				roomConnections[roomKey] = nil
@@ -338,13 +245,18 @@ local function cleanupOldRooms(currentRoomNum)
 end
 
 local function scanRoom(room)
+	if room.Name == "50" or room.Name == "100" then return end
 	if room:GetAttribute("DarkRoom") or room:GetAttribute("IsDark") then return end
 	local roomKey = room.Name
-	for _, desc in ipairs(room:GetDescendants()) do
-		if isSmallLightFixture(desc) then
-			task.delay(0.15, applyHardcoreFixture, desc, roomKey)
+	local descs = room:GetDescendants()
+	task.spawn(function()
+		for i, desc in ipairs(descs) do
+			if isSmallLightFixture(desc) then
+				task.defer(applyHardcoreFixture, desc, roomKey)
+			end
+			if i % 35 == 0 then task.wait() end
 		end
-	end
+	end)
 
 	if roomConnections[roomKey] then
 		roomConnections[roomKey]:Disconnect()
@@ -365,9 +277,7 @@ CurrentRooms.ChildAdded:Connect(function(room)
 	task.wait(0.25)
 	scanRoom(room)
 	local num = tonumber(room.Name)
-	if num then
-		cleanupOldRooms(num)
-	end
+	if num then cleanupOldRooms(num) end
 end)
 
 local gameData = ReplicatedStorage:FindFirstChild("GameData")
