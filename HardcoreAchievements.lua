@@ -1,3 +1,4 @@
+-- Achievements for all Entities
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -80,20 +81,16 @@ local AchievementsData = {
 	}
 }
 
-local currentData = nil
-local replaceActive = false
-
-local function hookCardOnly(card)
+local function hookCardOnly(card, data)
 	for _, obj in ipairs(card:GetDescendants()) do
 		if obj:IsA("TextLabel") then
 			local function fixText()
-				if not currentData then return end
 				if obj.Text == "Out Of My Way" then
-					obj.Text = currentData.Title
+					obj.Text = data.Title
 				elseif obj.Text == "I'm walkin' here!" then
-					obj.Text = currentData.Desc
+					obj.Text = data.Desc
 				elseif obj.Text == "Successfully survive Rush." then
-					obj.Text = currentData.Reason
+					obj.Text = data.Reason
 				end
 			end
 			fixText()
@@ -103,13 +100,12 @@ local function hookCardOnly(card)
 			local isSquareSize = (obj.Size.X.Scale > 0 and obj.Size.X.Scale <= 0.35) or (obj.Size.X.Offset > 0 and obj.Size.X.Offset <= 100)
 
 			local function fixImg()
-				if not currentData then return end
 				if obj.ScaleType == Enum.ScaleType.Slice then
 					return
 				end
 				if hasAspect or isSquareSize or obj.Image:find("10716368344") then
-					if obj.Image ~= "" and obj.Image ~= currentData.Image then
-						obj.Image = currentData.Image
+					if obj.Image ~= "" and obj.Image ~= data.Image then
+						obj.Image = data.Image
 						obj.ImageTransparency = 0
 					end
 				else
@@ -122,22 +118,6 @@ local function hookCardOnly(card)
 		end
 	end
 end
-
-playerGui.DescendantAdded:Connect(function(obj)
-	if not replaceActive then return end
-	if obj:IsA("TextLabel") then
-		local function onTitle()
-			if obj.Text == "Out Of My Way" then
-				local card = obj.Parent and obj.Parent.Parent
-				if card then
-					hookCardOnly(card)
-				end
-			end
-		end
-		onTitle()
-		obj:GetPropertyChangedSignal("Text"):Connect(onTitle)
-	end
-end)
 
 local Unlocked = {}
 local Queue = {}
@@ -152,14 +132,24 @@ local function ProcessQueue()
 		local data = AchievementsData[id]
 		local mod = playerGui:FindFirstChild("AchievementUnlock", true)
 		if data and mod then
-			currentData = data
-			replaceActive = true
+			local guiConn = playerGui.DescendantAdded:Connect(function(obj)
+				if obj:IsA("TextLabel") then
+					local function onTitle()
+						if obj.Text == "Out Of My Way" then
+							local card = obj.Parent and obj.Parent.Parent
+							if card then hookCardOnly(card, data) end
+						end
+					end
+					onTitle()
+					obj:GetPropertyChangedSignal("Text"):Connect(onTitle)
+				end
+			end)
+
 			pcall(function()
 				require(mod)(nil, "SurviveRush")
 			end)
 			task.wait(5.5)
-			replaceActive = false
-			currentData = nil
+			if guiConn then guiConn:Disconnect() end
 		end
 	end
 
