@@ -10,12 +10,9 @@ local MUSIC_VOLUME = 0.08
 
 local MIN_ROOM_SIZE = 36
 local EARLY_RANGE = {12, 30}
-local LATE_RANGE = {51, 70}
 local MAX_EARLY_SPAWNS = 3
-local MAX_LATE_SPAWNS = 2
 
 local earlySpawnsCount = 0
-local lateSpawnsCount = 0
 local activeTrees = {}
 
 local CHRISTMAS_PALETTE = {
@@ -25,22 +22,31 @@ local CHRISTMAS_PALETTE = {
 	Color3.fromRGB(218, 175, 55)
 }
 
--- Делаем все комнаты тёмными без нагрузки на телефон
+local function applyDarkSettings()
+	local gameData = ReplicatedStorage:FindFirstChild("GameData")
+	local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
+	if latestRoom and latestRoom.Value >= 50 then return end
+
+	Lighting.Ambient = Color3.fromRGB(6, 6, 8)
+	Lighting.OutdoorAmbient = Color3.fromRGB(4, 4, 6)
+	Lighting.Brightness = 0.15
+	Lighting.ExposureCompensation = -0.35
+	Lighting.FogColor = Color3.fromRGB(4, 4, 6)
+	Lighting.FogStart = 5
+	if Lighting.FogEnd > 55 or Lighting.FogEnd == 0 then
+		Lighting.FogEnd = 55
+	end
+end
+
 local function enableDarkRooms()
-	task.spawn(function()
-		while true do
-			Lighting.Ambient = Color3.fromRGB(6, 6, 8)
-			Lighting.OutdoorAmbient = Color3.fromRGB(4, 4, 6)
-			Lighting.Brightness = 0.15
-			Lighting.ExposureCompensation = -0.35
-			Lighting.FogColor = Color3.fromRGB(4, 4, 6)
-			Lighting.FogStart = 5
-			if Lighting.FogEnd > 55 or Lighting.FogEnd == 0 then
-				Lighting.FogEnd = 55
-			end
-			task.wait(0.5)
-		end
-	end)
+	applyDarkSettings()
+	local gameData = ReplicatedStorage:FindFirstChild("GameData")
+	local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
+	if latestRoom then
+		latestRoom.Changed:Connect(function()
+			task.delay(0.1, applyDarkSettings)
+		end)
+	end
 end
 
 local function playChristmasMusic()
@@ -55,10 +61,6 @@ local function playChristmasMusic()
 		sound.Looped = true
 		sound.Parent = SoundService
 		sound:Play()
-
-		sound.Ended:Connect(function()
-			sound:Play()
-		end)
 	end)
 end
 
@@ -113,7 +115,7 @@ end
 
 local function cleanupOldTrees(currentRoomNum)
 	for roomNum, tree in pairs(activeTrees) do
-		if currentRoomNum - roomNum >= 3 then
+		if currentRoomNum - roomNum >= 2 then
 			if tree and tree.Parent then
 				tree:Destroy()
 			end
@@ -273,34 +275,31 @@ local function processRoom(room)
 	task.wait(0.25)
 
 	pcall(function()
+		local roomNum = tonumber(room.Name)
+		if roomNum then
+			cleanupOldTrees(roomNum)
+		end
+
+		if roomNum and roomNum >= 50 then return end
+
 		local descendants = room:GetDescendants()
 		for i, obj in ipairs(descendants) do
 			stylePart(obj, i)
-			if i % 60 == 0 then
+			if i % 40 == 0 then
 				task.wait()
 			end
 		end
 
-		local roomNum = tonumber(room.Name)
 		if not roomNum then return end
-
-		cleanupOldTrees(roomNum)
 
 		local inEarly = roomNum >= EARLY_RANGE[1] and roomNum <= EARLY_RANGE[2]
 		local canEarly = inEarly and (earlySpawnsCount < MAX_EARLY_SPAWNS)
-		local inLate = roomNum >= LATE_RANGE[1] and roomNum <= LATE_RANGE[2]
-		local canLate = inLate and (lateSpawnsCount < MAX_LATE_SPAWNS)
-
-		if not canEarly and not canLate then return end
+		if not canEarly then return end
 
 		local safeGround = findSafeCenterInsideRoom(room)
 		if safeGround and math.random(1, 100) <= 65 then
 			spawnChristmasTree(room, safeGround, roomNum)
-			if canEarly then
-				earlySpawnsCount += 1
-			elseif canLate then
-				lateSpawnsCount += 1
-			end
+			earlySpawnsCount += 1
 		end
 	end)
 end
