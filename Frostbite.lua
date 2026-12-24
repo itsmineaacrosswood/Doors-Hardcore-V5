@@ -3,7 +3,7 @@ local hints = {
 	"Maybe something that can keep you warm?"
 }
 
-local HEIGHT_OFFSET = 8.5
+local HEIGHT_OFFSET = 11.5
 
 local rep = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -75,12 +75,23 @@ task.spawn(function()
 
 	local player = Players.LocalPlayer
 	local entity = G.LoadGithubModel and G.LoadGithubModel(frostURL)
-	if not entity then return end
+	if not entity then
+		if camShake then camShake:Stop() end
+		return
+	end
 
+	local staticSound = nil
 	for _, obj in ipairs(entity:GetDescendants()) do
 		if obj:IsA("BasePart") then
 			obj.Anchored = true
 			obj.CanCollide = false
+		elseif obj:IsA("Sound") then
+			if obj.Name == "Static Effect" then
+				staticSound = obj
+			else
+				obj:Stop()
+				obj.Volume = 0
+			end
 		end
 	end
 
@@ -88,6 +99,7 @@ task.spawn(function()
 
 	local part = entity:FindFirstChild("Part") or entity:FindFirstChildWhichIsA("BasePart")
 	if not part then
+		if camShake then camShake:Stop() end
 		entity:Destroy()
 		return
 	end
@@ -111,6 +123,12 @@ task.spawn(function()
 		part.CFrame = spawnCFrame
 	end
 
+	if staticSound then
+		staticSound.Looped = true
+		staticSound.Volume = 1.5
+		staticSound:Play()
+	end
+
 	local shaking = true
 	local active = false
 	local turn1 = true
@@ -127,11 +145,21 @@ task.spawn(function()
 	task.wait(5.33)
 	shaking = false
 	turn1 = false
-	task.wait(2.8)
 
+	if staticSound and staticSound.Parent then
+		TweenService:Create(staticSound, TweenInfo.new(1.2), {Volume = 0}):Play()
+		task.delay(1.25, function()
+			if staticSound and staticSound.Parent then
+				staticSound:Stop()
+				staticSound:Destroy()
+			end
+		end)
+	end
+
+	task.wait(2.8)
 	active = true
 
-        	local frostCC = Instance.new("ColorCorrectionEffect")
+			local frostCC = Instance.new("ColorCorrectionEffect")
 	frostCC.Name = "FrostbiteColorCorrection"
 	frostCC.TintColor = Color3.fromRGB(255, 255, 255)
 	frostCC.Saturation = 0
@@ -193,7 +221,7 @@ task.spawn(function()
 					end
 
 					if not hasHeat then
-						hum:TakeDamage(10)
+						hum:TakeDamage(5)
 						if not (hum.Health > 0) then
 							pcall(function()
 								rep.GameStats["Player_" .. char.Name].Total.DeathCause.Value = "Frostbite"
@@ -227,6 +255,18 @@ task.spawn(function()
 	TweenService:Create(frostGlow, TweenInfo.new(2.0), {
 		Brightness = 0
 	}):Play()
+
+	task.spawn(function()
+		local steps = 6
+		for i = 1, steps do
+			if camShake then
+				local mag = 20 * (1 - ((i - 1) / steps))
+				camShake:ShakeOnce(mag, 30, 0, 1.5)
+			end
+			task.wait(0.5)
+		end
+		if camShake then camShake:Stop() end
+	end)
 
 	task.delay(6, function()
 		if frostCC and frostCC.Parent then
