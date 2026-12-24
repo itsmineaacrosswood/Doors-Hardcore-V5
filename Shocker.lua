@@ -1,3 +1,4 @@
+-- Shocker Fixed (V5)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -84,6 +85,16 @@ local function SpawnShocker()
 	local cam = workspace.CurrentCamera
 	if not (char and hum and root and cam and hum.Health > 0) then return end
 
+	local gameData = ReplicatedStorage:FindFirstChild("GameData")
+	local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
+	if latestRoom then
+		local r = latestRoom.Value
+		if r == 50 or r == 100 then return end
+		local currRoom = workspace.CurrentRooms:FindFirstChild(tostring(r))
+		if currRoom and currRoom:FindFirstChild("Eye", true) then return end
+	end
+	if workspace:FindFirstChild("SeekMovingNewClone") or workspace:FindFirstChild("SeekMoving") then return end
+
 	local entity = loadShockerModel(MODEL_URL) or createFallbackShocker()
 	if not entity then return end
 
@@ -128,12 +139,11 @@ local function SpawnShocker()
 		if entity and entity.Parent then
 			for _, obj in ipairs(entity:GetDescendants()) do
 				if obj:IsA("BasePart") then
-					TweenService:Create(obj, TweenInfo.new(0.4), {Transparency = 1}):Play()
-				elseif obj:IsA("ParticleEmitter") then
-					obj.Enabled = false
+					obj.CanCollide = false
+					obj.Anchored = false
 				end
 			end
-			task.wait(0.45)
+			task.wait(2.5)
 			if entity then entity:Destroy() end
 		end
 	end
@@ -185,21 +195,15 @@ local function SpawnShocker()
 					hum:TakeDamage(25)
 					safeShake(hum, 0.55, 1.1)
 
-					pcall(function()
-						local statsFolder = ReplicatedStorage:FindFirstChild("GameStats")
-						local pStat = statsFolder and statsFolder:FindFirstChild("Player_" .. char.Name)
-						if pStat and pStat:FindFirstChild("Total") and pStat.Total:FindFirstChild("DeathCause") then
-							pStat.Total.DeathCause.Value = "Shocker"
-						end
-						local hints = {
-							"You died to who you call Shocker...",
-							"Don't look at it or it stuns you!"
-						}
-						local rem = ReplicatedStorage:FindFirstChild("RemotesFolder") or ReplicatedStorage:FindFirstChild("Bricks")
-						if rem and rem:FindFirstChild("DeathHint") then
-							firesignal(rem.DeathHint.OnClientEvent, hints, "Blue")
-						end
-					end)
+					if not (hum.Health > 0) then
+						pcall(function()
+							local statsFolder = ReplicatedStorage:FindFirstChild("GameStats")
+							local pStat = statsFolder and statsFolder:FindFirstChild("Player_" .. char.Name)
+							if pStat and pStat:FindFirstChild("Total") and pStat.Total:FindFirstChild("DeathCause") then
+								pStat.Total.DeathCause.Value = "Shocker"
+							end
+						end)
+					end
 				end
 			end)
 
