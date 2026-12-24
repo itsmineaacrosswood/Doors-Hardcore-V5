@@ -3,17 +3,21 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
 
 local SEEK_EYE_IMAGE_ID = "rbxassetid://105004021255195"
 local CHRISTMAS_MUSIC_ID = "rbxassetid://1841342574"
 local MUSIC_VOLUME = 0.08
-
 local MIN_ROOM_SIZE = 36
 local EARLY_RANGE = {12, 30}
+local LATE_RANGE = {51, 98}
 local MAX_EARLY_SPAWNS = 3
+local MAX_LATE_SPAWNS = 3
 
 local earlySpawnsCount = 0
+local lateSpawnsCount = 0
 local activeTrees = {}
+local activeGarlandBulbs = {}
 
 local CHRISTMAS_PALETTE = {
 	Color3.fromRGB(185, 35, 35),
@@ -22,11 +26,19 @@ local CHRISTMAS_PALETTE = {
 	Color3.fromRGB(218, 175, 55)
 }
 
+local GARLAND_COLORS = {
+	Color3.fromRGB(255, 45, 45),
+	Color3.fromRGB(45, 255, 95),
+	Color3.fromRGB(55, 165, 255),
+	Color3.fromRGB(255, 215, 45),
+	Color3.fromRGB(255, 75, 210),
+	Color3.fromRGB(65, 245, 255)
+}
+
 local function applyDarkSettings()
 	local gameData = ReplicatedStorage:FindFirstChild("GameData")
 	local latestRoom = gameData and gameData:FindFirstChild("LatestRoom")
-	if latestRoom and latestRoom.Value >= 50 then return end
-
+	if latestRoom and latestRoom.Value == 50 then return end
 	Lighting.Ambient = Color3.fromRGB(6, 6, 8)
 	Lighting.OutdoorAmbient = Color3.fromRGB(4, 4, 6)
 	Lighting.Brightness = 0.15
@@ -53,7 +65,6 @@ local function playChristmasMusic()
 	pcall(function()
 		local old = SoundService:FindFirstChild("CustomChristmasMusic")
 		if old then old:Destroy() end
-
 		local sound = Instance.new("Sound")
 		sound.Name = "CustomChristmasMusic"
 		sound.SoundId = CHRISTMAS_MUSIC_ID
@@ -83,24 +94,15 @@ local function styleSeekEyeFast(eyeObj)
 end
 
 local function stylePart(part, index)
-	if not part:IsA("BasePart") then return end
-	if part:GetAttribute("ChristmasStyled") then return end
-	if part.Transparency >= 0.95 then return end
-
+	if not part:IsA("BasePart") or part:GetAttribute("ChristmasStyled") or part.Transparency >= 0.95 then return end
 	local n = string.lower(part.Name)
 	local p = part.Parent and string.lower(part.Parent.Name) or ""
-
 	if n == "eye" or p == "eye" then
 		styleSeekEyeFast(p == "eye" and part.Parent or part)
 		return
 	end
-
-	if string.find(n, "hitbox") or string.find(n, "collision") or string.find(n, "trigger") then
-		return
-	end
-
+	if string.find(n, "hitbox") or string.find(n, "collision") or string.find(n, "trigger") then return end
 	part:SetAttribute("ChristmasStyled", true)
-
 	if string.find(n, "wall") or string.find(p, "wall") or string.find(n, "pillar") then
 		part.Material = Enum.Material.SmoothPlastic
 		part.Color = Color3.fromRGB(228, 234, 242)
@@ -113,12 +115,156 @@ local function stylePart(part, index)
 	end
 end
 
+local function startGarlandTwinkleLoop()
+	task.spawn(function()
+		local step = 0
+		local tweenInfo = TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		while true do
+			step += 1
+			for i = #activeGarlandBulbs, 1, -1 do
+				local item = activeGarlandBulbs[i]
+				if not item.bulb or not item.bulb.Parent then
+					table.remove(activeGarlandBulbs, i)
+				else
+					local colorIdx = ((step + item.offset) % #GARLAND_COLORS) + 1
+					local targetColor = GARLAND_COLORS[colorIdx]
+					local isBright = ((step + item.offset) % 2) == 0
+					TweenService:Create(item.bulb, tweenInfo, {
+						Color = targetColor,
+						Transparency = isBright and 0 or 0.3
+					}):Play()
+					if item.light and item.light.Parent then
+						item.light.Color = targetColor
+						item.light.Brightness = isBright and 1.4 or 0.45
+					end
+				end
+			end
+			task.wait(0.55)
+		end
+	end)
+end
+
+local function createWireSegment(p1, p2, parent)
+	local dist = (p2 - p1).Magnitude
+	if dist < 0.05 then return end
+	local wire = Instance.new("Part")
+	wire.Name = "GarlandWire"
+	wire.Size = Vector3.new(0.12, 0.12, dist + 0.08)
+	wire.CFrame = CFrame.lookAt((p1 + p2) * 0.5, p2)
+	wire.Anchored = true
+	wire.CanCollide = false
+	wire.CastShadow = false
+	wire.Material = Enum.Material.SmoothPlastic
+	wire.Color = Color3.fromRGB(22, 32, 24)
+	wire:SetAttribute("ChristmasStyled", true)
+	wire.Parent = parent
+end
+
+local function spawnRoomGarlands(room)
+	if room:FindFirstChild("CustomChristmasGarlands") then return end
+	local wallParts = {}
+	for _, obj in ipairs(room:GetDescendants()) do
+		if obj:IsA("BasePart") and obj.Transparency < 0.5 and obj.Size.Y >= 7.5 then
+			local n = string.lower(obj.Name)
+			if not string.find(n, "door") and not string.find(n, "closet") and not string.find(n, "wardrobe") then
+				local maxHoriz = math.max(obj.Size.X, obj.Size.Z)
+				local minHoriz = math.min(obj.Size.X, obj.Size.Z)
+				if maxHoriz >= 9 and maxHoriz <= 95 and minHoriz <= 6 then
+					table.insert(wallParts, obj)
+				end
+			end
+		end
+	end
+	if #wallParts == 0 then return end
+
+	local garlandFolder = Instance.new("Folder")
+	garlandFolder.Name = "CustomChristmasGarlands"
+	garlandFolder.Parent = room
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Include
+	rayParams.FilterDescendantsInstances = {room}
+
+	for w = 1, math.min(#wallParts, 10) do
+		local wall = wallParts[w]
+		local cf = wall.CFrame
+		local size = wall.Size
+		local isXLong = size.X >= size.Z
+		local length = isXLong and size.X or size.Z
+		local thickness = isXLong and size.Z or size.X
+
+		local topY = (size.Y * 0.5) - 0.55
+		local sideOffset = (thickness * 0.5) + 0.35
+
+		local sideSign = 1
+		local testA = cf:PointToWorldSpace(isXLong and Vector3.new(0, 0, sideOffset + 1) or Vector3.new(sideOffset + 1, 0, 0))
+		local testB = cf:PointToWorldSpace(isXLong and Vector3.new(0, 0, -sideOffset - 1) or Vector3.new(-sideOffset - 1, 0, 0))
+		local hitA = Workspace:Raycast(testA, Vector3.new(0, -25, 0), rayParams)
+		local hitB = Workspace:Raycast(testB, Vector3.new(0, -25, 0), rayParams)
+		if hitB and not hitA then
+			sideSign = -1
+		end
+
+		local bulbCount = math.clamp(math.floor(length / 2.6), 5, 18)
+		local prevPoint = nil
+
+		for b = 1, bulbCount do
+			local t = (b - 0.5) / bulbCount
+			local along = (t - 0.5) * (length - 0.8)
+			local sag = math.sin(t * math.pi) * 0.95
+			local localPos = isXLong
+				and Vector3.new(along, topY - sag, sideOffset * sideSign)
+				or Vector3.new(sideOffset * sideSign, topY - sag, along)
+			local worldPos = cf:PointToWorldSpace(localPos)
+
+			if prevPoint then
+				createWireSegment(prevPoint, worldPos, garlandFolder)
+			end
+			prevPoint = worldPos
+
+			local socket = Instance.new("Part")
+			socket.Name = "GarlandSocket"
+			socket.Size = Vector3.new(0.24, 0.28, 0.24)
+			socket.Position = worldPos + Vector3.new(0, -0.15, 0)
+			socket.Anchored = true
+			socket.CanCollide = false
+			socket.CastShadow = false
+			socket.Material = Enum.Material.SmoothPlastic
+			socket.Color = Color3.fromRGB(25, 35, 25)
+			socket:SetAttribute("ChristmasStyled", true)
+			socket.Parent = garlandFolder
+
+			local bulb = Instance.new("Part")
+			bulb.Name = "GarlandBulb"
+			bulb.Shape = Enum.PartType.Ball
+			bulb.Size = Vector3.new(0.58, 0.58, 0.58)
+			bulb.Position = worldPos + Vector3.new(0, -0.45, 0)
+			bulb.Anchored = true
+			bulb.CanCollide = false
+			bulb.CastShadow = false
+			bulb.Material = Enum.Material.Neon
+			bulb.Color = GARLAND_COLORS[(b % #GARLAND_COLORS) + 1]
+			bulb:SetAttribute("ChristmasStyled", true)
+			bulb.Parent = garlandFolder
+
+			local light = nil
+			if b % 4 == 1 then
+				light = Instance.new("PointLight")
+				light.Range = 12
+				light.Brightness = 1.2
+				light.Color = bulb.Color
+				light.Parent = bulb
+			end
+
+			table.insert(activeGarlandBulbs, {bulb = bulb, light = light, offset = b + w})
+		end
+	end
+end
+
 local function cleanupOldTrees(currentRoomNum)
 	for roomNum, tree in pairs(activeTrees) do
 		if currentRoomNum - roomNum >= 2 then
-			if tree and tree.Parent then
-				tree:Destroy()
-			end
+			if tree and tree.Parent then tree:Destroy() end
 			activeTrees[roomNum] = nil
 		end
 	end
@@ -147,14 +293,12 @@ local function spawnChristmasTree(room, groundPos, roomNum)
 		{y = 14.0, size = Vector3.new(4.4, 2.5, 4.4)},
 		{y = 16.0, size = Vector3.new(2.4, 2.2, 2.4)}
 	}
-
 	local ornamentColors = {
 		Color3.fromRGB(235, 40, 40),
 		Color3.fromRGB(250, 210, 50),
 		Color3.fromRGB(60, 160, 255),
 		Color3.fromRGB(255, 255, 255)
 	}
-
 	for tierIdx, data in ipairs(tiers) do
 		local leaves = Instance.new("Part")
 		leaves.Name = "Leaves_" .. tostring(tierIdx)
@@ -166,16 +310,11 @@ local function spawnChristmasTree(room, groundPos, roomNum)
 		leaves.Material = Enum.Material.Grass
 		leaves.Color = Color3.fromRGB(24, 108, 42)
 		leaves.Parent = treeModel
-
-		local hx = data.size.X * 0.48
-		local hz = data.size.Z * 0.48
+		local hx, hz = data.size.X * 0.48, data.size.Z * 0.48
 		local corners = {
-			Vector3.new(hx, -0.5, hz),
-			Vector3.new(-hx, -0.5, hz),
-			Vector3.new(hx, -0.5, -hz),
-			Vector3.new(-hx, -0.5, -hz)
+			Vector3.new(hx, -0.5, hz), Vector3.new(-hx, -0.5, hz),
+			Vector3.new(hx, -0.5, -hz), Vector3.new(-hx, -0.5, -hz)
 		}
-
 		for cIdx, offset in ipairs(corners) do
 			local ball = Instance.new("Part")
 			ball.Shape = Enum.PartType.Ball
@@ -184,8 +323,7 @@ local function spawnChristmasTree(room, groundPos, roomNum)
 			ball.Anchored = true
 			ball.CanCollide = false
 			ball.Material = Enum.Material.Neon
-			local colorIdx = ((tierIdx + cIdx) % #ornamentColors) + 1
-			ball.Color = ornamentColors[colorIdx]
+			ball.Color = ornamentColors[((tierIdx + cIdx) % #ornamentColors) + 1]
 			ball.Parent = treeModel
 		end
 	end
@@ -219,99 +357,64 @@ local function findSafeCenterInsideRoom(room)
 			end
 		end
 	end
-
 	if #floorParts == 0 then return nil end
-
 	local minX, minY, minZ = math.huge, math.huge, math.huge
 	local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
-
 	for _, fp in ipairs(floorParts) do
-		local pos = fp.Position
-		local half = fp.Size * 0.5
-		minX = math.min(minX, pos.X - half.X)
-		maxX = math.max(maxX, pos.X + half.X)
-		minY = math.min(minY, pos.Y - half.Y)
-		maxY = math.max(maxY, pos.Y + half.Y)
-		minZ = math.min(minZ, pos.Z - half.Z)
-		maxZ = math.max(maxZ, pos.Z + half.Z)
+		local pos, half = fp.Position, fp.Size * 0.5
+		minX, maxX = math.min(minX, pos.X - half.X), math.max(maxX, pos.X + half.X)
+		minY, maxY = math.min(minY, pos.Y - half.Y), math.max(maxY, pos.Y + half.Y)
+		minZ, maxZ = math.min(minZ, pos.Z - half.Z), math.max(maxZ, pos.Z + half.Z)
 	end
-
-	if (maxX - minX) < MIN_ROOM_SIZE or (maxZ - minZ) < MIN_ROOM_SIZE then
-		return nil
-	end
-
-	local cx = (minX + maxX) * 0.5
-	local cz = (minZ + maxZ) * 0.5
-	local center = Vector3.new(cx, maxY + 4, cz)
-
+	if (maxX - minX) < MIN_ROOM_SIZE or (maxZ - minZ) < MIN_ROOM_SIZE then return nil end
+	local center = Vector3.new((minX + maxX) * 0.5, maxY + 4, (minZ + maxZ) * 0.5)
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Include
 	rayParams.FilterDescendantsInstances = {room}
-
 	local down = Workspace:Raycast(center, Vector3.new(0, -15, 0), rayParams)
 	if not down then return nil end
-
 	local groundPoint = down.Position
 	local checkOrigin = groundPoint + Vector3.new(0, 3, 0)
-	local directions = {
-		Vector3.new(10, 0, 0),
-		Vector3.new(-10, 0, 0),
-		Vector3.new(0, 0, 10),
-		Vector3.new(0, 0, -10)
-	}
-
-	for _, dir in ipairs(directions) do
-		if Workspace:Raycast(checkOrigin, dir, rayParams) then
-			return nil
-		end
+	for _, dir in ipairs({Vector3.new(10,0,0), Vector3.new(-10,0,0), Vector3.new(0,0,10), Vector3.new(0,0,-10)}) do
+		if Workspace:Raycast(checkOrigin, dir, rayParams) then return nil end
 	end
-
 	return groundPoint
 end
 
 local function processRoom(room)
 	if not room or room:GetAttribute("ChristmasRoomProcessed") then return end
 	room:SetAttribute("ChristmasRoomProcessed", true)
-	task.wait(0.25)
-
+	task.wait(0.45)
 	pcall(function()
 		local roomNum = tonumber(room.Name)
-		if roomNum then
-			cleanupOldTrees(roomNum)
-		end
-
-		if roomNum and roomNum >= 50 then return end
-
-		local descendants = room:GetDescendants()
-		for i, obj in ipairs(descendants) do
+		if roomNum then cleanupOldTrees(roomNum) end
+		for i, obj in ipairs(room:GetDescendants()) do
 			stylePart(obj, i)
-			if i % 40 == 0 then
-				task.wait()
-			end
+			if i % 40 == 0 then task.wait() end
 		end
-
-		if not roomNum then return end
-
-		local inEarly = roomNum >= EARLY_RANGE[1] and roomNum <= EARLY_RANGE[2]
-		local canEarly = inEarly and (earlySpawnsCount < MAX_EARLY_SPAWNS)
-		if not canEarly then return end
-
+		spawnRoomGarlands(room)
+		if not roomNum or roomNum == 50 or roomNum >= 100 then return end
+		local canEarly = (roomNum >= EARLY_RANGE[1] and roomNum <= EARLY_RANGE[2]) and (earlySpawnsCount < MAX_EARLY_SPAWNS)
+		local canLate = (roomNum >= LATE_RANGE[1] and roomNum <= LATE_RANGE[2]) and (lateSpawnsCount < MAX_LATE_SPAWNS)
+		if not canEarly and not canLate then return end
 		local safeGround = findSafeCenterInsideRoom(room)
 		if safeGround and math.random(1, 100) <= 65 then
 			spawnChristmasTree(room, safeGround, roomNum)
-			earlySpawnsCount += 1
+			if canEarly then earlySpawnsCount += 1 else lateSpawnsCount += 1 end
 		end
 	end)
 end
 
 enableDarkRooms()
 playChristmasMusic()
+startGarlandTwinkleLoop()
 
 local currentRooms = Workspace:WaitForChild("CurrentRooms")
 for _, room in ipairs(currentRooms:GetChildren()) do
 	task.spawn(processRoom, room)
 end
-
 currentRooms.ChildAdded:Connect(function(newRoom)
 	task.spawn(processRoom, newRoom)
 end)
+
+
