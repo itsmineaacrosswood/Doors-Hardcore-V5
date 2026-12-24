@@ -46,7 +46,7 @@ task.spawn(function()
     task.wait(5)
 
     caption.TextColor3 = Color3.fromRGB(164, 255, 156)
-    require(game.Players.LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game).caption("Have fun! (you wont)", true)
+    require(game.Players.LocalPlayer.PlayerGui.MainUI.Initiator.Main_Game).caption("Merry Christmas!", true)
 end)
 
 task.wait(1)
